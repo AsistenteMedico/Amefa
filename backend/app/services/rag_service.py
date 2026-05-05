@@ -1,0 +1,192 @@
+import os
+import threading
+
+_RAG_LOCK = threading.Lock()
+_RAG_STATE: dict[str, object] = {
+    "ready": False,
+    "docs": [],
+    "index": None,
+    "embedder": None,
+    "dim": 0,
+}
+
+
+def preload_rag_index() -> None:
+    if os.getenv("AI_RAG_ENABLED", "true").lower() != "true":
+        return
+    _ensure_rag_ready()
+
+
+def retrieve_context(query_type: str, query_text: str, top_k: int = 3) -> dict[str, object]:
+    docs = _get_rag_docs()
+    if not docs:
+        return {"chunks": [], "citations": []}
+
+    if os.getenv("AI_RAG_ENABLED", "true").lower() == "true" and _ensure_rag_ready():
+        rag_hits = _retrieve_with_faiss(query_text, top_k)
+        if rag_hits:
+            citations = [hit["source"] for hit in rag_hits]
+            return {"chunks": rag_hits, "citations": citations}
+
+    # Fallback lexical retrieval
+    lowered = query_text.lower()
+    scored: list[tuple[int, dict[str, str]]] = []
+    for doc in docs:
+        if query_type != "general" and doc["type"] not in {query_type, "general"}:
+            continue
+        score = sum(1 for token in lowered.split() if token in doc["text"].lower())
+        scored.append((score, doc))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    selected = [item[1] for item in scored[:top_k]]
+    if not selected:
+        selected = docs[:top_k]
+    chunks = [
+        {
+            "source": doc["source"],
+            "type": doc["type"],
+            "text": doc["text"],
+            "score": 0.3,
+        }
+        for doc in selected
+    ]
+    return {"chunks": chunks, "citations": [doc["source"] for doc in selected]}
+
+
+def summarize_context(query_type: str, transcript: str, ocr_text: str, rag_chunks: list[dict[str, object]]) -> str:
+    pieces: list[str] = []
+    if transcript:
+        pieces.append(f"Transcripcion: {transcript}")
+    if ocr_text:
+        pieces.append(f"Texto identificado: {ocr_text}")
+    if rag_chunks:
+        pieces.append("Evidencia: " + " | ".join(str(chunk["text"]) for chunk in rag_chunks[:2]))
+
+    if not pieces:
+        pieces.append("No hay suficiente contenido para un analisis clinico detallado.")
+
+    prefix = {
+        "symptoms": "Analisis orientativo de sintomas",
+        "medication": "Analisis orientativo sobre medicamento",
+        "skin": "Analisis orientativo de lesion o piel",
+        "document": "Analisis orientativo de documento medico",
+        "general": "Analisis orientativo general",
+    }.get(query_type, "Analisis orientativo general")
+    return f"{prefix}. " + " ".join(pieces)
+
+
+def _ensure_rag_ready() -> bool:
+    if _RAG_STATE["ready"]:
+        return True
+
+    with _RAG_LOCK:
+        if _RAG_STATE["ready"]:
+            return True
+
+        try:
+            import faiss
+            import numpy as np
+            from fastembed import TextEmbedding
+
+            docs = _get_rag_docs()
+            model_name = os.getenv("AI_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
+            embedder = TextEmbedding(model_name=model_name)
+
+            corpus = [doc["text"] for doc in docs]
+            vectors = list(embedder.embed(corpus))
+            if not vectors:
+                return False
+
+            matrix = np.vstack(vectors).astype("float32")
+            dim = matrix.shape[1]
+            index = faiss.IndexFlatIP(dim)
+
+            # Normalize for cosine similarity via inner-product.
+            faiss.normalize_L2(matrix)
+            index.add(matrix)
+
+            _RAG_STATE["docs"] = docs
+            _RAG_STATE["index"] = index
+            _RAG_STATE["embedder"] = embedder
+            _RAG_STATE["dim"] = dim
+            _RAG_STATE["ready"] = True
+            return True
+        except Exception:
+            return False
+
+
+def _retrieve_with_faiss(query_text: str, top_k: int) -> list[dict[str, object]]:
+    try:
+        import faiss
+        import numpy as np
+
+        docs = _RAG_STATE["docs"]
+        index = _RAG_STATE["index"]
+        embedder = _RAG_STATE["embedder"]
+        if not docs or index is None or embedder is None:
+            return []
+
+        query_vector = list(embedder.embed([query_text]))
+        if not query_vector:
+            return []
+
+        q = np.array(query_vector[0], dtype="float32").reshape(1, -1)
+        faiss.normalize_L2(q)
+        scores, indices = index.search(q, top_k)
+
+        hits: list[dict[str, object]] = []
+        for score, idx in zip(scores[0], indices[0]):
+            if idx < 0 or idx >= len(docs):
+                continue
+            doc = docs[idx]
+            hits.append(
+                {
+                    "source": doc["source"],
+                    "type": doc["type"],
+                    "text": doc["text"],
+                    "score": round(float(score), 4),
+                }
+            )
+        return hits
+    except Exception:
+        return []
+
+
+def _get_rag_docs() -> list[dict[str, str]]:
+    return [
+        {
+            "id": "symptoms_1",
+            "type": "symptoms",
+            "source": "CDC - When to Seek Medical Care",
+            "text": "Dolor de pecho, disnea intensa, confusion o perdida de conciencia requieren urgencias inmediatas.",
+        },
+        {
+            "id": "symptoms_2",
+            "type": "symptoms",
+            "source": "WHO - Primary care symptom guidance",
+            "text": "Fiebre persistente mayor de 38.5 con deterioro general amerita valoracion medica presencial temprana.",
+        },
+        {
+            "id": "medication_1",
+            "type": "medication",
+            "source": "NIH DailyMed - Drug Label Information",
+            "text": "Verificar nombre comercial y principio activo antes de administrar un medicamento. Revisar contraindicaciones y dosis por edad.",
+        },
+        {
+            "id": "medication_2",
+            "type": "medication",
+            "source": "FDA - Safe Use of Medicines",
+            "text": "No combinar medicamentos sin revisar interacciones. Ante alergia medicamentosa previa se requiere supervision profesional.",
+        },
+        {
+            "id": "skin_1",
+            "type": "skin",
+            "source": "AAD - Skin conditions basic triage guidance",
+            "text": "Lesiones con enrojecimiento progresivo, calor local y dolor importante pueden sugerir infeccion y requieren revision medica.",
+        },
+        {
+            "id": "general_1",
+            "type": "general",
+            "source": "WHO - General health guidance",
+            "text": "Las recomendaciones remotas son orientativas y no reemplazan evaluacion clinica presencial cuando existen signos de alarma.",
+        },
+    ]

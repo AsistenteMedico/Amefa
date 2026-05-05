@@ -1,0 +1,94 @@
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+
+from backend.app.models.schemas import TokenRequest, TokenResponse
+from backend.app.routers import audio, consult, health, image
+from backend.logging.json_logger import configure_logging
+from backend.observability.metrics import PrometheusMiddleware, metrics_response
+from backend.observability.tracing import configure_tracing
+from backend.app.services.ocr_service import preload_ocr_model
+from backend.app.services.stt_service import preload_stt_model
+from backend.app.services.rag_service import preload_rag_index
+from backend.app.services.llm_service import preload_llm_client
+from backend.app.services.tts_service import preload_tts_client
+from backend.security.cors import get_allowed_origins
+from backend.security.jwt_handler import create_access_token, decode_token, token_ttl_seconds
+from backend.security.rate_limit import build_limiter
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # ── startup ───────────────────────────────────────────────────────────────
+    if os.getenv("AI_PRELOAD_MODELS", "false").lower() == "true":
+        preload_stt_model()
+        preload_ocr_model()
+        preload_rag_index()
+        preload_llm_client()
+        preload_tts_client()
+    yield
+    # ── shutdown (nothing to release) ─────────────────────────────────────────
+
+
+configure_logging()
+app = FastAPI(title="Healthcare Device Backend", version="1.0.0", lifespan=lifespan)
+configure_tracing(app)
+
+limiter = build_limiter()
+app.state.limiter = limiter
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_allowed_origins(),
+    allow_credentials=True,
+    allow_methods=["POST", "GET"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(PrometheusMiddleware)
+
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_handler(_: Request, exc: RateLimitExceeded) -> JSONResponse:
+    return JSONResponse(status_code=429, content={"detail": str(exc.detail)})
+
+
+@app.get("/metrics")
+def metrics() -> JSONResponse:
+    return metrics_response()
+
+
+@app.post("/auth/token", response_model=TokenResponse)
+@limiter.limit("20/minute")
+def issue_token(request: Request, body: TokenRequest) -> TokenResponse:
+    token = create_access_token(body.subject)
+    return TokenResponse(access_token=token, expires_in=token_ttl_seconds())
+
+
+def require_jwt(authorization: str = Header(default="")) -> dict:
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing bearer token",
+        )
+    return decode_token(authorization.split(" ", maxsplit=1)[1])
+
+
+secured_router = APIRouter()
+secured_router.include_router(audio.router, dependencies=[Depends(require_jwt)])
+secured_router.include_router(image.router, dependencies=[Depends(require_jwt)])
+secured_router.include_router(consult.router, dependencies=[Depends(require_jwt)])
+
+app.include_router(health.router)
+app.include_router(secured_router)
+
+
+@app.get("/")
+def root() -> dict[str, str]:
+    return {"service": "healthcare-device-backend", "env": os.getenv("APP_ENV", "prod")}

@@ -1,0 +1,156 @@
+import json
+import os
+from typing import Any
+
+import httpx
+
+
+def preload_llm_client() -> None:
+    # No eager network calls on startup; keep this as a compatibility hook.
+    return
+
+
+def generate_structured_clinical_response(
+    *,
+    query_type: str,
+    transcript: str,
+    ocr_text: str,
+    urgency_level: str,
+    recommended_action: str,
+    context_summary: str,
+    citations: list[str],
+) -> dict[str, Any]:
+    if os.getenv("AI_LLM_ENABLED", "false").lower() == "true":
+        llm_out = _generate_with_ollama(
+            query_type=query_type,
+            transcript=transcript,
+            ocr_text=ocr_text,
+            urgency_level=urgency_level,
+            recommended_action=recommended_action,
+            context_summary=context_summary,
+            citations=citations,
+        )
+        if llm_out:
+            return llm_out
+
+    return _fallback_structured_output(
+        query_type=query_type,
+        transcript=transcript,
+        ocr_text=ocr_text,
+        urgency_level=urgency_level,
+        recommended_action=recommended_action,
+        context_summary=context_summary,
+        citations=citations,
+    )
+
+
+def _generate_with_ollama(
+    *,
+    query_type: str,
+    transcript: str,
+    ocr_text: str,
+    urgency_level: str,
+    recommended_action: str,
+    context_summary: str,
+    citations: list[str],
+) -> dict[str, Any] | None:
+    base_url = os.getenv("AI_LLM_OLLAMA_URL", "http://ollama:11434")
+    model = os.getenv("AI_LLM_MODEL", "llama3.1:8b-instruct")
+
+    system_prompt = (
+        "Eres un asistente clinico orientativo. "
+        "No diagnosticas de forma definitiva ni prescribes tratamiento personalizado. "
+        "Debes responder SOLO en JSON valido con este esquema exacto: "
+        "{"
+        "\"patient_friendly_answer\": string,"
+        "\"clinical_summary\": string,"
+        "\"red_flags\": [string],"
+        "\"next_steps\": [string],"
+        "\"confidence\": string"
+        "}."
+    )
+
+    user_payload = {
+        "query_type": query_type,
+        "transcript": transcript,
+        "ocr_text": ocr_text,
+        "urgency_level": urgency_level,
+        "recommended_action": recommended_action,
+        "context_summary": context_summary,
+        "citations": citations,
+    }
+
+    body = {
+        "model": model,
+        "prompt": f"SYSTEM:\n{system_prompt}\n\nUSER:\n{json.dumps(user_payload, ensure_ascii=False)}",
+        "stream": False,
+        "format": "json",
+        "options": {
+            "temperature": 0.2,
+        },
+    }
+
+    try:
+        timeout = float(os.getenv("AI_LLM_TIMEOUT_SECONDS", "20"))
+        with httpx.Client(timeout=timeout) as client:
+            resp = client.post(f"{base_url}/api/generate", json=body)
+            resp.raise_for_status()
+            raw = resp.json().get("response", "")
+
+        parsed = json.loads(raw)
+        if not isinstance(parsed, dict):
+            return None
+
+        answer = str(parsed.get("patient_friendly_answer", "")).strip()
+        summary = str(parsed.get("clinical_summary", "")).strip()
+        red_flags = parsed.get("red_flags", [])
+        next_steps = parsed.get("next_steps", [])
+        conf = str(parsed.get("confidence", "0.70")).strip() or "0.70"
+
+        if not answer:
+            return None
+
+        return {
+            "patient_friendly_answer": answer,
+            "clinical_summary": summary or "Analisis orientativo generado por LLM clinico.",
+            "red_flags": [str(item) for item in red_flags] if isinstance(red_flags, list) else [],
+            "next_steps": [str(item) for item in next_steps] if isinstance(next_steps, list) else [],
+            "confidence": conf,
+        }
+    except Exception:
+        return None
+
+
+def _fallback_structured_output(
+    *,
+    query_type: str,
+    transcript: str,
+    ocr_text: str,
+    urgency_level: str,
+    recommended_action: str,
+    context_summary: str,
+    citations: list[str],
+) -> dict[str, Any]:
+    red_flags: list[str] = []
+    normalized = (transcript + " " + ocr_text).lower()
+    if "dolor de pecho" in normalized:
+        red_flags.append("Dolor toracico reportado")
+    if "no puedo respirar" in normalized or "dificultad respiratoria" in normalized:
+        red_flags.append("Compromiso respiratorio")
+
+    next_steps = [recommended_action]
+    if citations:
+        next_steps.append("Verificar informacion en fuentes clinicas citadas.")
+
+    patient_answer = (
+        f"Orientacion ({query_type}): {context_summary} "
+        f"Nivel de urgencia: {urgency_level}. {recommended_action}"
+    )
+
+    return {
+        "patient_friendly_answer": patient_answer,
+        "clinical_summary": context_summary,
+        "red_flags": red_flags,
+        "next_steps": next_steps,
+        "confidence": "0.70",
+    }

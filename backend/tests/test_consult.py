@@ -1,0 +1,98 @@
+import base64
+
+
+def _audio_payload() -> dict:
+    raw_audio = (b"\x00\x01" * 12000)
+    return {
+        "device_id": "device-123",
+        "timestamp": 1700000000,
+        "language": "es",
+        "query_type": "symptoms",
+        "audio_base64": base64.b64encode(raw_audio).decode(),
+    }
+
+
+def _image_payload() -> dict:
+    raw_image = b"this-is-a-fake-image-content-for-mvp"
+    return {
+        "device_id": "device-123",
+        "timestamp": 1700000000,
+        "language": "es",
+        "query_type": "medication",
+        "format": "jpeg",
+        "image_base64": base64.b64encode(raw_image).decode(),
+        "question": "que es este medicamento y para que sirve",
+    }
+
+
+def test_consult_audio_requires_jwt(client) -> None:
+    response = client.post("/consult/audio", json=_audio_payload())
+    assert response.status_code == 401
+
+
+def test_consult_audio_success(client, auth_headers) -> None:
+    payload = _audio_payload()
+    payload["transcript_hint"] = "tengo fiebre alta y dolor de garganta"
+    response = client.post("/consult/audio", json=payload, headers=auth_headers)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "completed"
+    assert data["modality"] == "audio"
+    assert data["query_type"] == "symptoms"
+    assert data["consult_id"]
+    assert data["response_text"]
+    assert data["urgency_level"] in {"low", "high", "emergency"}
+    assert "orientativa" in data["disclaimer"].lower()
+    assert "structured_response" in data
+    assert data["structured_response"]["patient_friendly_answer"]
+    assert isinstance(data["structured_response"]["next_steps"], list)
+
+
+def test_consult_audio_emergency_guardrail(client, auth_headers) -> None:
+    payload = _audio_payload()
+    payload["transcript_hint"] = "dolor de pecho y no puedo respirar"
+    response = client.post("/consult/audio", json=payload, headers=auth_headers)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["urgency_level"] == "emergency"
+    assert "urgencias" in data["recommended_action"].lower()
+
+
+def test_consult_image_success_and_citations(client, auth_headers) -> None:
+    payload = _image_payload()
+    payload["ocr_hint"] = "Paracetamol 500 mg"
+    response = client.post("/consult/image", json=payload, headers=auth_headers)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["modality"] == "image"
+    assert data["query_type"] == "medication"
+    assert "Paracetamol" in data["ocr_text"]
+    assert any("DailyMed" in item for item in data["citations"])
+    assert "clinical_summary" in data["structured_response"]
+
+
+def test_consult_get_by_id(client, auth_headers) -> None:
+    payload = _image_payload()
+    payload["ocr_hint"] = "Ibuprofeno 400 mg"
+    created = client.post("/consult/image", json=payload, headers=auth_headers)
+    assert created.status_code == 200
+    consult_id = created.json()["consult_id"]
+
+    fetched = client.get(f"/consult/{consult_id}", headers=auth_headers)
+    assert fetched.status_code == 200
+    assert fetched.json()["consult_id"] == consult_id
+
+
+def test_consult_get_unknown_returns_404(client, auth_headers) -> None:
+    response = client.get("/consult/does-not-exist", headers=auth_headers)
+    assert response.status_code == 404
+
+
+def test_consult_image_invalid_format_422(client, auth_headers) -> None:
+    payload = _image_payload()
+    payload["format"] = "bmp"
+    response = client.post("/consult/image", json=payload, headers=auth_headers)
+    assert response.status_code == 422

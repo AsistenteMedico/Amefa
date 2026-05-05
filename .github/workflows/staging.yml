@@ -1,0 +1,49 @@
+name: Staging Pipeline
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      - name: Run tests
+        env:
+          JWT_SECRET: CHANGE_ME_SECRET
+          JWT_PREVIOUS_SECRET: CHANGE_ME_PREVIOUS_SECRET
+        run: pytest backend/tests -q
+
+      - name: Build backend image
+        run: docker build -f backend/Dockerfile -t healthcare-backend:staging .
+
+  deploy-staging:
+    needs: build-test
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Deploy to staging
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: ${{ secrets.STAGING_USER }}
+          key: ${{ secrets.STAGING_SSH_KEY }}
+          script: |
+            cd ${{ secrets.STAGING_APP_DIR }}
+            git pull
+            docker compose -f docker-compose.prod.yml --env-file .env.example up -d --build

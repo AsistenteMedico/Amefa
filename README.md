@@ -1,0 +1,325 @@
+﻿# Healthcare Device Platform
+
+Guia completa del proyecto para personas sin conocimientos tecnicos.
+
+Aqui encontraras todo en un solo sitio:
+1. Que es el sistema.
+2. Como instalarlo en ordenador o servidor.
+3. Como montar el ESP32 y sus componentes.
+4. Como instalar el firmware.
+5. Como hacer una primera prueba real para confirmar que funciona.
+
+## 1. Que es este proyecto
+
+Este proyecto conecta un dispositivo fisico (ESP32 + microfono + camara + altavoz) con un servidor inteligente.
+
+El flujo es:
+1. La persona habla al dispositivo.
+2. El servidor analiza el audio y la imagen.
+3. El servidor genera una respuesta.
+4. El servidor convierte la respuesta en voz.
+5. El dispositivo reproduce esa voz por el altavoz.
+
+## 2. Requisitos
+
+### 2.1 Requisitos de ordenador o servidor
+
+Necesitas:
+1. Windows 10/11, macOS, Linux o un servidor Linux.
+2. Docker instalado y funcionando.
+3. Git instalado (en Windows, incluye Git Bash).
+4. Conexion a internet la primera vez.
+5. Al menos 10 GB de espacio libre.
+
+### 2.2 Requisitos de hardware del dispositivo
+
+Configuracion recomendada:
+1. ESP32-S3 con PSRAM (Freenove ESP32-S3-WROOM o equivalente).
+2. Microfono I2S (ejemplo INMP441).
+3. Amplificador I2S (ejemplo MAX98357A).
+4. Altavoz de 4-8 ohm.
+5. Camara OV2640.
+6. Servo SG90 (opcional).
+7. Fuente de 5V estable.
+
+### 2.3 Especificaciones recomendadas del ordenador o servidor
+
+Arquitectura recomendada para el backend: x86_64 (amd64).
+
+| Perfil de uso | CPU | RAM | Disco SSD | Recomendado para |
+|---|---:|---:|---:|---|
+| Basico (sin LLM local) | 4 vCPU | 8 GB | 30 GB | Pruebas y demo |
+| Recomendado (LLM + TTS) | 8 vCPU | 16 GB | 80 GB | 1 dispositivo continuo |
+| Clinica (uso 24/7) | 12-16 vCPU | 32-64 GB | 150+ GB NVMe | Varios dispositivos |
+
+Notas:
+1. Si activas LLM local, la RAM es el factor mas importante.
+2. La primera instalacion tarda mas porque descarga imagenes y modelos.
+3. En equipos justos, usa perfil IA ligero desde setup.
+
+## 3. Instalacion del servidor en ordenador personal
+
+### 3.1 Windows (PC o portatil)
+
+1. Abre PowerShell en la carpeta del proyecto.
+2. Ejecuta:
+
+```powershell
+.\scripts\setup.bat
+```
+
+3. Responde al asistente en pantalla.
+4. Cuando termine, abre Git Bash en la carpeta del proyecto y ejecuta:
+
+```bash
+bash scripts/run_backend.sh up
+```
+
+### 3.2 macOS y Linux
+
+1. Abre terminal en la carpeta del proyecto.
+2. Ejecuta:
+
+```bash
+bash scripts/setup.sh
+bash scripts/run_backend.sh up
+```
+
+3. Responde al asistente en pantalla.
+
+## 4. Instalacion en servidor (VPS o servidor local)
+
+Esta opcion sirve para tener el sistema encendido 24/7.
+
+### 4.1 Proveedores recomendados para nube
+
+Para este proyecto, estos proveedores suelen funcionar muy bien:
+1. Hetzner Cloud: excelente precio/rendimiento en Europa.
+2. DigitalOcean: muy simple para empezar y buen panel.
+3. Linode (Akamai): estable y facil de administrar.
+4. AWS Lightsail: buena opcion si ya usas ecosistema AWS.
+
+Recomendacion general:
+1. Elige Ubuntu 24.04 LTS x86_64.
+2. Elige al menos 8 vCPU, 16 GB RAM y 80 GB SSD si usaras LLM local.
+
+### 4.2 Instalacion del backend en estos servidores (Ubuntu)
+
+Paso 1. Crear servidor
+1. Crea una instancia Ubuntu LTS x86_64 en el proveedor.
+2. Abre puertos 22, 80 y 443 en firewall/security group.
+
+Paso 2. Entrar por SSH
+
+```bash
+ssh root@IP_DEL_SERVIDOR
+```
+
+Paso 3. Instalar Docker y Git
+
+```bash
+apt-get update && apt-get install -y git curl
+curl -fsSL https://get.docker.com | sh
+```
+
+Paso 4. Descargar el proyecto
+
+```bash
+git clone URL_DE_TU_REPOSITORIO
+cd healthcare-device-platform
+```
+
+Paso 5. Configurar con asistente
+
+```bash
+bash scripts/setup.sh
+```
+
+Durante setup indica tu dominio o IP publica, por ejemplo:
+1. https://midominio.com
+2. o https://IP_DEL_SERVIDOR
+
+Paso 6. Arrancar backend
+
+```bash
+bash scripts/run_backend.sh up
+```
+
+Paso 7. Comprobar estado
+
+```bash
+curl -k https://localhost/health
+```
+
+Paso 8. Mantener operacion continua (recomendado)
+1. Activa reinicio automatico del servidor en el proveedor.
+2. Haz copia de seguridad periodica del archivo .env y volumenes Docker.
+3. Revisa logs con regularidad.
+
+## 5. Que hace el asistente de instalacion
+
+Durante setup se te preguntara:
+1. Direccion del servidor.
+2. Perfil de rendimiento.
+3. Si quieres activar respuestas avanzadas (LLM).
+4. Si quieres activar salida por voz (TTS).
+
+No necesitas editar archivos internos a mano para arrancar el backend.
+
+## 6. Montaje detallado del ESP32-S3
+
+La placa recomendada es ESP32-S3. Si usas otra, revisa pines en el firmware.
+
+### 6.1 Conexion del microfono INMP441
+
+Conecta asi:
+1. INMP441 VDD -> ESP32-S3 3V3
+2. INMP441 GND -> ESP32-S3 GND
+3. INMP441 WS  -> ESP32-S3 GPIO41
+4. INMP441 SCK -> ESP32-S3 GPIO42
+5. INMP441 SD  -> ESP32-S3 GPIO40
+
+### 6.2 Conexion del amplificador MAX98357A y altavoz
+
+Conecta asi:
+1. MAX98357A VIN -> 5V
+2. MAX98357A GND -> GND
+3. MAX98357A BCLK -> ESP32-S3 GPIO38
+4. MAX98357A LRC  -> ESP32-S3 GPIO39
+5. MAX98357A DIN  -> ESP32-S3 GPIO37
+6. Altavoz a salida SPK+ y SPK- del MAX98357A
+
+### 6.3 Conexion de la camara OV2640 (modo externo)
+
+Conecta segun este mapeo del firmware:
+1. XCLK -> GPIO15
+2. SIOD -> GPIO4
+3. SIOC -> GPIO5
+4. D7 -> GPIO16
+5. D6 -> GPIO17
+6. D5 -> GPIO18
+7. D4 -> GPIO12
+8. D3 -> GPIO10
+9. D2 -> GPIO8
+10. D1 -> GPIO9
+11. D0 -> GPIO11
+12. VSYNC -> GPIO6
+13. HREF -> GPIO7
+14. PCLK -> GPIO13
+15. Alimentacion y GND segun modulo de camara
+
+### 6.4 Conexion del servo (opcional)
+
+1. Senal servo -> GPIO13
+2. GND servo -> GND comun
+3. VCC servo -> fuente 5V externa recomendada
+
+Importante: comparte tierra (GND) entre placa y fuente del servo.
+Importante: en la configuracion actual del firmware, GPIO13 tambien se usa para PCLK de la camara. Si vas a usar camara y servo al mismo tiempo, primero hay que cambiar el pin del servo en el firmware.
+
+## 7. Instalacion del firmware en el ESP32
+
+### 7.1 Instalar herramientas
+
+1. Instala Visual Studio Code.
+2. Instala extension PlatformIO IDE.
+3. Abre la carpeta [esp32_firmware](esp32_firmware).
+
+### 7.2 Configurar datos del usuario
+
+Edita solo [esp32_firmware/include/user_config.h](esp32_firmware/include/user_config.h):
+1. WIFI_SSID
+2. WIFI_PASSWORD
+3. BACKEND_BASE_URL
+4. DEVICE_ID (opcional)
+
+No necesitas tocar otros archivos para una instalacion normal.
+
+### 7.3 Compilar y cargar
+
+1. Conecta el ESP32 por USB.
+2. En PlatformIO selecciona entorno por defecto (ESP32-S3).
+3. Ejecuta Build.
+4. Ejecuta Upload.
+5. Abre monitor serie a 115200 para ver logs.
+
+## 8. Guia de primer uso (prueba completa)
+
+Esta prueba confirma que todo el sistema funciona de extremo a extremo.
+
+### Paso A. Verifica backend
+
+En el equipo servidor ejecuta:
+
+```bash
+curl -k https://localhost/health
+```
+
+Resultado esperado:
+
+```json
+{"status":"ok"}
+```
+
+### Paso B. Enciende el dispositivo
+
+1. Alimenta el ESP32.
+2. Abre monitor serie.
+3. Comprueba que aparece un mensaje similar a:
+	- "Setup complete. Iniciando ciclo de consulta..."
+
+### Paso C. Haz una consulta de voz
+
+1. Habla claramente cerca del microfono durante unos segundos.
+2. Espera la respuesta del sistema.
+3. Debes oir audio en el altavoz.
+
+### Paso D. Confirmacion en logs
+
+En el servidor, mira logs:
+
+```bash
+bash scripts/run_backend.sh logs
+```
+
+Busca mensajes de consulta procesada y respuesta TTS.
+
+Si todo esto ocurre, la primera puesta en marcha esta completada.
+
+## 9. Operacion diaria
+
+Arrancar:
+
+```bash
+bash scripts/run_backend.sh up
+```
+
+Ver logs:
+
+```bash
+bash scripts/run_backend.sh logs
+```
+
+Reiniciar:
+
+```bash
+bash scripts/run_backend.sh restart
+```
+
+Detener:
+
+```bash
+bash scripts/run_backend.sh down
+```
+
+## 10. Problemas frecuentes
+
+1. Docker no inicia: reinicia Docker.
+2. Primera ejecucion lenta: normal, esta descargando componentes y modelos.
+3. No hay audio: revisa conexion de MAX98357A y que TTS este activado en setup.
+4. No conecta al backend: revisa BACKEND_BASE_URL en [esp32_firmware/include/user_config.h](esp32_firmware/include/user_config.h).
+
+## 11. Nota de seguridad sanitaria
+
+Este sistema ayuda, pero no reemplaza la evaluacion medica profesional.
+Ante una emergencia real, contacta a los servicios de emergencia de inmediato.

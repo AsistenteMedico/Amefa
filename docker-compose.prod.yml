@@ -1,0 +1,92 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: INFO
+      AI_MODEL_CACHE_DIR: /srv/model_cache
+      HF_HOME: /srv/model_cache
+      XDG_CACHE_HOME: /srv/model_cache
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - model_cache:/srv/model_cache
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health').read()"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      otel-collector:
+        condition: service_started
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - cert_data:/etc/nginx/certs
+      - certbot_www:/var/www/certbot
+    command: >
+      /bin/sh -c "
+      apk add --no-cache openssl >/dev/null 2>&1;
+      if [ ! -f /etc/nginx/certs/fullchain.pem ] || [ ! -f /etc/nginx/certs/privkey.pem ]; then
+        mkdir -p /etc/nginx/certs;
+        openssl req -x509 -nodes -newkey rsa:2048 -days 7 -keyout /etc/nginx/certs/privkey.pem -out /etc/nginx/certs/fullchain.pem -subj '/CN=localhost';
+      fi;
+      nginx -g 'daemon off;'
+      "
+
+  certbot:
+    image: certbot/certbot:latest
+    profiles: ["letsencrypt"]
+    volumes:
+      - cert_data:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+    command: >
+      certonly --webroot --webroot-path=/var/www/certbot
+      --email ${LETSENCRYPT_EMAIL:-admin@example.com}
+      --agree-tos --no-eff-email
+      -d ${LETSENCRYPT_DOMAIN:-localhost}
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.109.0
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    expose:
+      - "4318"
+
+  ollama:
+    image: ollama/ollama:0.3.14
+    profiles: ["llm"]
+    volumes:
+      - ollama_data:/root/.ollama
+    expose:
+      - "11434"
+
+  tts:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.2.2
+    profiles: ["tts"]
+    expose:
+      - "8880"
+    environment:
+      PYTHONUNBUFFERED: "1"
+
+volumes:
+  cert_data:
+  certbot_www:
+  model_cache:
+  ollama_data:

@@ -1,0 +1,354 @@
+openapi: "3.1.0"
+
+info:
+  title: Healthcare Device Platform API
+  version: "1.0.0"
+  description: |
+    REST API consumed by ESP32-CAM edge devices and the software simulator.
+    All endpoints except /health and /auth/token require a Bearer JWT obtained
+    from POST /auth/token.
+
+    **Self-signed certificate**: Development deployments use a self-signed TLS
+    certificate. Pass `-k` with curl or set `VERIFY_SSL=false` in the simulator.
+
+servers:
+  - url: https://{host}
+    description: Production (Nginx reverse proxy, TLS)
+    variables:
+      host:
+        default: localhost
+
+tags:
+  - name: auth
+    description: Token management
+  - name: data
+    description: Sensor data ingestion
+  - name: ops
+    description: Operational endpoints
+
+paths:
+
+  # ── Authentication ──────────────────────────────────────────────────────────
+
+  /auth/token:
+    post:
+      operationId: createToken
+      tags: [auth]
+      summary: Issue a JWT for a device
+      description: |
+        Rate-limited to 20 requests/minute per IP.
+        Returns a HS256 JWT valid for `expires_in` seconds (default 900 s).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TokenRequest"
+            example:
+              subject: "esp32cam-001"
+      responses:
+        "200":
+          description: JWT issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  # ── Sensor data ─────────────────────────────────────────────────────────────
+
+  /audio:
+    post:
+      operationId: ingestAudio
+      tags: [data]
+      summary: Ingest a PCM audio capture
+      description: |
+        Accepts a base64-encoded 16-bit PCM buffer.
+        The AI engine classifies it as `speech`, `noise`, or `silence`.
+        Duration is calculated server-side as `bytes / (2 × channels) / sample_rate`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AudioPayload"
+            example:
+              device_id: "esp32cam-001"
+              timestamp: 1700000000
+              sample_rate: 16000
+              channels: 1
+              audio_base64: "AAECBAUGB..."
+      responses:
+        "200":
+          description: Audio processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AudioResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /image:
+    post:
+      operationId: ingestImage
+      tags: [data]
+      summary: Ingest a JPEG/PNG image capture
+      description: |
+        Accepts a base64-encoded JPEG or PNG.
+        The AI engine classifies the image as `blank`, `low_activity`, or `activity_detected`.
+        Dimensions are extracted server-side with Pillow.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImagePayload"
+            example:
+              device_id: "esp32cam-001"
+              timestamp: 1700000000
+              format: "jpeg"
+              image_base64: "/9j/4AAQ..."
+      responses:
+        "200":
+          description: Image processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  # ── Operations ──────────────────────────────────────────────────────────────
+
+  /health:
+    get:
+      operationId: getHealth
+      tags: [ops]
+      summary: Liveness probe
+      description: Returns HTTP 200 when the backend process is running.
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                required: [status]
+              example:
+                status: ok
+
+  /metrics:
+    get:
+      operationId: getMetrics
+      tags: [ops]
+      summary: Prometheus metrics
+      description: |
+        Exposes `http_requests_total` (counter) and
+        `http_request_duration_seconds` (histogram) in Prometheus text format.
+        Scrape interval: typically 15 s.
+      responses:
+        "200":
+          description: Prometheus text format
+          content:
+            text/plain:
+              schema:
+                type: string
+
+# ── Components ──────────────────────────────────────────────────────────────
+
+components:
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid JWT
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ValidationError:
+      description: Request payload failed validation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RateLimited:
+      description: Too many requests
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before retrying
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+
+    TokenRequest:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject:
+          type: string
+          minLength: 3
+          maxLength: 128
+          description: Device identifier used as the JWT `sub` claim.
+
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          enum: [bearer]
+        expires_in:
+          type: integer
+          description: Token lifetime in seconds (default 900).
+
+    AudioPayload:
+      type: object
+      additionalProperties: false
+      required: [device_id, timestamp, sample_rate, channels, audio_base64]
+      properties:
+        device_id:
+          type: string
+          minLength: 3
+          maxLength: 64
+        timestamp:
+          type: integer
+          minimum: 0
+          description: Unix epoch seconds from device RTC.
+        sample_rate:
+          type: integer
+          minimum: 8000
+          maximum: 96000
+          description: PCM sample rate in Hz.
+        channels:
+          type: integer
+          minimum: 1
+          maximum: 2
+          description: 1 = mono, 2 = stereo.
+        audio_base64:
+          type: string
+          minLength: 16
+          description: Base64-encoded raw PCM 16-bit little-endian.
+
+    AudioResult:
+      type: object
+      required: [status, record_id, device_id, timestamp,
+                 duration_seconds, ai_label, ai_confidence]
+      properties:
+        status:
+          type: string
+          enum: [processed]
+        record_id:
+          type: string
+          format: uuid
+        device_id:
+          type: string
+        timestamp:
+          type: integer
+        duration_seconds:
+          type: number
+          format: float
+        ai_label:
+          type: string
+          enum: [speech, noise, silence]
+        ai_confidence:
+          type: number
+          format: float
+          minimum: 0.0
+          maximum: 1.0
+
+    ImagePayload:
+      type: object
+      additionalProperties: false
+      required: [device_id, timestamp, format, image_base64]
+      properties:
+        device_id:
+          type: string
+          minLength: 3
+          maxLength: 64
+        timestamp:
+          type: integer
+          minimum: 0
+        format:
+          type: string
+          pattern: "^(jpeg|jpg|png)$"
+          description: Image format. BMP and other formats are rejected.
+        image_base64:
+          type: string
+          minLength: 16
+          description: Base64-encoded raw image bytes.
+
+    ImageResult:
+      type: object
+      required: [status, record_id, device_id, timestamp,
+                 size_bytes, width, height, ai_label, ai_confidence]
+      properties:
+        status:
+          type: string
+          enum: [processed]
+        record_id:
+          type: string
+          format: uuid
+        device_id:
+          type: string
+        timestamp:
+          type: integer
+        size_bytes:
+          type: integer
+          description: Decoded image size in bytes.
+        width:
+          type: integer
+          description: Image width in pixels.
+        height:
+          type: integer
+          description: Image height in pixels.
+        ai_label:
+          type: string
+          enum: [blank, low_activity, activity_detected]
+        ai_confidence:
+          type: number
+          format: float
+          minimum: 0.0
+          maximum: 1.0
+
+    Error:
+      type: object
+      properties:
+        detail:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: object
