@@ -340,3 +340,37 @@ bash scripts/run_backend.sh down
 
 Este sistema ayuda, pero no reemplaza la evaluacion medica profesional.
 Ante una emergencia real, contacta a los servicios de emergencia de inmediato.
+
+## 12. Contribuir (sin experiencia tecnica)
+
+Si quieres ayudar al proyecto, puedes contribuir de forma muy simple:
+1. Abre un "Issue" en GitHub y describe el problema o mejora en palabras simples.
+2. Incluye que estabas intentando hacer, que paso y que esperabas que pasara.
+3. Si puedes, adjunta una captura de pantalla o una foto del montaje.
+4. Si hubo error, copia el mensaje completo tal como aparecio.
+
+Plantilla rapida para reportar:
+1. "Queria hacer: ..."
+2. "Pasos que hice: ..."
+3. "Resultado obtenido: ..."
+4. "Resultado esperado: ..."
+
+Tambien puedes contribuir mejorando documentacion:
+1. Corrigiendo textos confusos.
+2. Proponiendo guias mas claras para instalacion.
+3. Sugiriendo checklists para puesta en marcha.
+
+## 13. Soporte
+
+Si necesitas ayuda para instalar o usar el sistema:
+1. Ve a la pestana "Issues" del repositorio y crea un nuevo reporte.
+2. Usa el titulo: "[Soporte] descripcion corta del problema".
+3. Añade tu entorno: sistema operativo, tipo de ESP32 y version aproximada del proyecto.
+
+Tiempo de respuesta:
+1. Se atiende por orden de llegada.
+2. Los reportes con pasos claros se resuelven mas rapido.
+
+Para emergencias medicas reales:
+1. No uses este repositorio como canal de urgencia.
+2. Contacta inmediatamente a los servicios de emergencia de tu pais.
