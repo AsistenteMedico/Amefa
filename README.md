@@ -1,5 +1,22 @@
 ﻿# Healthcare Device Platform
 
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+[![PlatformIO](https://img.shields.io/badge/PlatformIO-ESP32%20Firmware-orange?logo=platformio&logoColor=white)](https://platformio.org/)
+
+Plataforma IoT sanitaria que conecta un dispositivo ESP32 (audio + camara) con un backend de IA para consultas asistidas por voz.
+
+## About (GitHub)
+
+Texto sugerido para el campo "About" del repositorio:
+
+"Plataforma IoT sanitaria con ESP32 + FastAPI para consultas por voz e imagen, con Docker, observabilidad y firmware listo para produccion."
+
+## Topics Recomendados
+
+`healthcare` `iot` `esp32` `fastapi` `python` `docker` `platformio` `medical-ai` `speech-to-text` `text-to-speech` `computer-vision` `telemedicine`
+
 Guia completa del proyecto para personas sin conocimientos tecnicos.
 
 Aqui encontraras todo en un solo sitio:
