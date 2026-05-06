@@ -142,7 +142,7 @@ curl -fsSL https://get.docker.com | sh
 Paso 4. Descargar el proyecto
 
 ```bash
-git clone URL_DE_TU_REPOSITORIO
+git clone https://github.com/joseangelalvarez/healthcare-device-platform
 cd healthcare-device-platform
 ```
 
