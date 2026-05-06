@@ -398,6 +398,59 @@ Si necesitas ayuda para instalar o usar el sistema:
 2. Usa el titulo: "[Soporte] descripcion corta del problema".
 3. Añade tu entorno: sistema operativo, tipo de ESP32 y version aproximada del proyecto.
 
+## 14. Pruebas del sistema (verificacion tecnica)
+
+Esta seccion es para el responsable tecnico o desarrollador que quiere verificar que el codigo funciona correctamente antes de un despliegue.
+
+### 14.1 Pruebas del backend (Python)
+
+Requiere tener el entorno virtual activado. En Windows, desde la raiz del proyecto:
+
+```powershell
+d:\Ameba\.venv\Scripts\python.exe -m pytest backend/tests -ra
+```
+
+En macOS/Linux:
+
+```bash
+.venv/bin/python -m pytest backend/tests -ra
+```
+
+Resultado esperado:
+
+```
+31 passed in 0.23s
+```
+
+Si algun test falla, el nombre del test fallido aparece marcado con `FAILED`.
+
+### 14.2 Pruebas del firmware ESP32 (sin hardware)
+
+En Windows, doble clic en [scripts/test_firmware.bat](scripts/test_firmware.bat), o desde terminal:
+
+```bat
+scripts\test_firmware.bat
+```
+
+El script localiza automaticamente PlatformIO en:
+
+```
+%USERPROFILE%\.platformio\penv\Scripts\pio.exe
+```
+
+Resultado esperado:
+
+```
+test_base64_roundtrip           [PASSED]
+test_audio_payload_json         [PASSED]
+test_image_payload_json         [PASSED]
+test_audio_duration_calculation [PASSED]
+test_jwt_refresh_threshold      [PASSED]
+================== 5 test cases: 5 succeeded
+```
+
+Si obtienes error de permisos, ejecuta primero [scripts/setup.bat](scripts/setup.bat) y vuelve a intentarlo.
+
 Tiempo de respuesta:
 1. Se atiende por orden de llegada.
 2. Los reportes con pasos claros se resuelven mas rapido.
@@ -475,9 +528,10 @@ Resultado 1. Backend automatizado:
 3. Salida: `31 passed in 0.24s`.
 
 Resultado 2. Firmware unit test nativo:
-1. Estado: NO EJECUTADO.
-2. Motivo: `platformio`/`pio` no esta disponible en la terminal actual.
-3. Nota: este resultado no afecta al backend; el test de firmware se puede lanzar desde PlatformIO IDE en VS Code.
+1. Estado: EJECUTADO CON ERROR (entorno local incompleto).
+2. Ejecucion real: `C:/Users/angel/.platformio/penv/Scripts/platformio.exe test -e native -d esp32_firmware`.
+3. Error principal: `gcc` y `g++` no disponibles en Windows (`no se reconoce como comando`).
+4. Nota: PlatformIO si esta instalado; falta toolchain nativa de C/C++ para completar el test `native`.
 
 Resultado 3. Integracion completa con simulador:
 1. Estado: NO EJECUTADO COMPLETO.
@@ -486,6 +540,148 @@ Resultado 3. Integracion completa con simulador:
 
 ### 14.6 Que hacer para completar lo pendiente
 
-1. Ejecutar el test de firmware desde PlatformIO IDE (VS Code) en el entorno `native`, o instalar PlatformIO CLI de forma global si prefieres terminal.
-2. Crear y completar `.env` (puedes partir de `.env.example`) para habilitar `bash scripts/test_integration.sh`.
-3. Repetir pruebas y guardar la salida en el historial de CI o en un reporte interno.
+1. Instalar toolchain C/C++ en Windows (paso a paso para no tecnicos):
+2. Abre navegador y entra a: https://visualstudio.microsoft.com/visual-cpp-build-tools/
+3. Descarga e instala **Build Tools for Visual Studio**.
+4. En el instalador marca solo esta opcion: **Desktop development with C++**.
+5. Pulsa **Install** y espera a que termine (puede tardar varios minutos).
+6. Reinicia Windows (importante para actualizar PATH).
+7. Abre una nueva terminal PowerShell y verifica:
+
+```powershell
+where gcc
+where g++
+```
+
+8. Si alguno no aparece, usa el compilador oficial de Microsoft (MSVC) desde "x64 Native Tools Command Prompt" o instala MinGW/MSYS2 segun preferencia tecnica.
+9. Repite test de firmware con:
+
+```powershell
+& "C:/Users/angel/.platformio/penv/Scripts/platformio.exe" test -e native -d esp32_firmware
+```
+
+10. Alternativa grafica (sin comandos): ejecutar el test desde PlatformIO IDE en VS Code, entorno `native`.
+11. Crear y completar `.env` (puedes partir de `.env.example`) para habilitar `bash scripts/test_integration.sh`.
+12. Repetir pruebas y guardar la salida en el historial de CI o en un reporte interno.
+
+## 15. Checklist post-despliegue (5 minutos)
+
+Usa esta lista para confirmar que el sistema esta listo para uso diario.
+
+### 15.1 Inicio rapido
+
+Marca cada punto cuando termine correctamente:
+1. [ ] Ejecutaste [scripts/run_backend.bat](scripts/run_backend.bat).
+2. [ ] No aparecio error critico en la ventana.
+3. [ ] Abriste en navegador `https://localhost/health`.
+4. [ ] Viste respuesta `{"status":"ok"}`.
+
+Si falla aqui:
+1. Abre [scripts/view_logs.bat](scripts/view_logs.bat).
+2. Revisa si falta `.env` o si Docker no esta iniciado.
+
+### 15.2 Validacion backend
+
+1. [ ] `https://localhost/health` responde OK.
+2. [ ] `https://localhost/metrics` abre sin error.
+3. [ ] El backend se mantiene estable por al menos 60 segundos (sin reinicios continuos en logs).
+
+### 15.3 Validacion de flujo dispositivo-backend (sin ESP32)
+
+En terminal (opcional pero recomendado):
+
+```bash
+bash scripts/test_integration.sh
+```
+
+Marca:
+1. [ ] El script termina sin errores.
+2. [ ] Se valida campo `status=processed` para audio.
+3. [ ] Se valida `record_id` en respuestas.
+4. [ ] Se valida informacion de imagen (`size_bytes`, `dimensions`).
+
+Si falla por `.env`:
+1. [ ] Ejecutaste [scripts/setup.bat](scripts/setup.bat) para generarlo/configurarlo.
+2. [ ] Repetiste `bash scripts/test_integration.sh`.
+
+### 15.4 Validacion de firmware (sin hardware)
+
+Desde PlatformIO IDE en VS Code:
+1. [ ] Ejecutaste test en entorno `native`.
+2. [ ] Pasaron pruebas de Base64, JSON de payloads y calculo de duracion.
+
+Alternativa por terminal (si tienes CLI global):
+
+```bash
+pio test -e native -d esp32_firmware
+```
+
+### 15.5 Cierre seguro
+
+1. [ ] Guardaste evidencia basica (captura o copia de salida de pruebas).
+2. [ ] Si terminas la sesion, ejecutaste [scripts/stop_backend.bat](scripts/stop_backend.bat).
+3. [ ] Si necesitabas aplicar cambios, usaste [scripts/restart_backend.bat](scripts/restart_backend.bat).
+
+### 15.6 Criterio final de aprobado
+
+Considera despliegue APROBADO cuando:
+1. [ ] Salud del backend OK (`/health`).
+2. [ ] Integracion simulada completada sin errores.
+3. [ ] Test de firmware `native` ejecutado correctamente (o planificado y registrado si aun no aplica).
+
+### 15.7 Hoja de verificacion completada (2026-05-06)
+
+Registro real de esta sesion:
+
+| Bloque | Estado | Evidencia | Accion siguiente |
+|---|---|---|---|
+| Backend (`pytest`) | APROBADO | `31 passed in 0.24s` | Ninguna |
+| Firmware (`pio test -e native`) | FALLA DE ENTORNO | Toolchain instalado, pero compilacion falla con `Permission denied` al leer fuentes | Reabrir terminal, ejecutar como admin o revisar antivirus/control de carpetas |
+| Integracion (`bash scripts/test_integration.sh`) | BLOQUEADO | Error: falta `.env` | Ejecutar `scripts/setup.bat` y repetir |
+
+Decision de despliegue actual:
+1. Backend listo para pruebas funcionales.
+2. Firmware pendiente de resolver permisos locales para cerrar validacion `native`.
+3. Integracion simulada pendiente de configurar `.env`.
+
+## 16. Version super simple (modo semaforo)
+
+Si no tienes experiencia tecnica, revisa solo esto:
+
+### 16.1 Verde (todo bien)
+
+Estas en VERDE si se cumplen los 3 puntos:
+1. [ ] `https://localhost/health` responde `{"status":"ok"}`.
+2. [ ] El comando de firmware termina sin error:
+
+```powershell
+& "C:/Users/angel/.platformio/penv/Scripts/platformio.exe" test -e native -d esp32_firmware
+```
+
+3. [ ] `bash scripts/test_integration.sh` termina en PASS.
+
+### 16.2 Amarillo (falta configurar algo)
+
+Estas en AMARILLO si el backend funciona pero falta uno de estos puntos:
+1. Firmware falla por entorno (toolchain o permisos).
+2. Integracion falla por `.env` faltante o incompleto.
+
+Accion minima:
+1. Ejecuta [scripts/setup.bat](scripts/setup.bat).
+2. Repite pruebas de firmware e integracion.
+
+### 16.3 Rojo (detener y corregir)
+
+Estas en ROJO si `/health` no responde o Docker no inicia.
+
+Accion minima:
+1. Ejecuta [scripts/view_logs.bat](scripts/view_logs.bat).
+2. Corrige el error principal mostrado.
+3. Reinicia con [scripts/restart_backend.bat](scripts/restart_backend.bat).
+
+### 16.4 Estado real de esta maquina (2026-05-06)
+
+1. Backend: VERDE.
+2. Toolchain C/C++: INSTALADO (LLVM-MinGW por winget).
+3. Firmware native: AMARILLO (error de permisos de lectura durante compilacion).
+4. Integracion simulada: AMARILLO (pendiente `.env`).
