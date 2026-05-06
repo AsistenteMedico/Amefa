@@ -26,6 +26,36 @@ Aqui encontraras todo en un solo sitio:
 4. Como instalar el firmware.
 5. Como hacer una primera prueba real para confirmar que funciona.
 
+## 0. Ruta super simple (sin experiencia tecnica ni GitHub)
+
+Si no sabes programar, usa esta ruta corta:
+1. Descarga el proyecto como ZIP (o pide el ZIP ya preparado al responsable tecnico).
+2. Extrae la carpeta en tu PC.
+3. En Windows, abre la carpeta y ejecuta [scripts/setup.bat](scripts/setup.bat) con doble clic.
+4. Cuando termine, ejecuta [scripts/run_backend.bat](scripts/run_backend.bat) con doble clic.
+5. Abre en navegador: `https://localhost/health`.
+6. Si ves `{"status":"ok"}`, el sistema backend ya esta funcionando.
+
+No necesitas usar GitHub para estos pasos.
+
+### 0.1 Botones de uso diario en Windows
+
+Para operar el backend sin comandos, usa estos archivos:
+1. Iniciar sistema: [scripts/run_backend.bat](scripts/run_backend.bat)
+2. Detener sistema: [scripts/stop_backend.bat](scripts/stop_backend.bat)
+3. Ver logs en vivo: [scripts/view_logs.bat](scripts/view_logs.bat)
+4. Reiniciar sistema: [scripts/restart_backend.bat](scripts/restart_backend.bat)
+
+Uso recomendado:
+1. Doble clic en [scripts/run_backend.bat](scripts/run_backend.bat) para iniciar.
+2. Espera el mensaje de arranque y comprueba en navegador `https://localhost/health`.
+3. Si algo falla, abre [scripts/view_logs.bat](scripts/view_logs.bat) para ver errores en tiempo real.
+4. Cuando termines de usar el sistema, ejecuta [scripts/stop_backend.bat](scripts/stop_backend.bat).
+
+Notas importantes:
+1. En la ventana de logs, para salir pulsa `Ctrl + C`.
+2. Si aparece error por Bash no encontrado, instala Git for Windows y repite.
+
 ## 1. Que es este proyecto
 
 Este proyecto conecta un dispositivo fisico (ESP32 + microfono + camara + altavoz) con un servidor inteligente.
@@ -78,15 +108,16 @@ Notas:
 
 ### 3.1 Windows (PC o portatil)
 
-1. Abre PowerShell en la carpeta del proyecto.
-2. Ejecuta:
+1. Opcion recomendada para no tecnicos: doble clic en [scripts/setup.bat](scripts/setup.bat).
+2. Si prefieres terminal, abre PowerShell en la carpeta del proyecto y ejecuta:
 
 ```powershell
 .\scripts\setup.bat
 ```
 
 3. Responde al asistente en pantalla.
-4. Cuando termine, abre Git Bash en la carpeta del proyecto y ejecuta:
+4. Para iniciar el backend, usa doble clic en [scripts/run_backend.bat](scripts/run_backend.bat).
+5. Si prefieres terminal, tambien puedes usar:
 
 ```bash
 bash scripts/run_backend.sh up
@@ -374,3 +405,87 @@ Tiempo de respuesta:
 Para emergencias medicas reales:
 1. No uses este repositorio como canal de urgencia.
 2. Contacta inmediatamente a los servicios de emergencia de tu pais.
+
+## 14. Apartado especial: pruebas para usuario no experto + resultados reales
+
+Este apartado explica, paso a paso, como comprobar el sistema sin conocimientos tecnicos.
+
+### 14.1 Antes de empezar
+
+Necesitas:
+1. Estar en la carpeta del proyecto `healthcare-device-platform`.
+2. Tener Python y dependencias del backend instaladas.
+3. (Opcional para firmware) Tener PlatformIO CLI instalado.
+4. (Opcional para integracion completa) Tener archivo `.env` configurado.
+
+### 14.2 Prueba automatica de backend (recomendada)
+
+En Windows PowerShell (desde la carpeta del proyecto):
+
+```powershell
+d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests -ra
+```
+
+Que valida esta prueba:
+1. Estado de salud del backend (`/health`, `/metrics`).
+2. Seguridad JWT (rutas protegidas aceptan/rechazan correctamente).
+3. Validaciones de audio e imagen (campos obligatorios, formatos invalidos, calculos de duracion y dimensiones).
+4. Flujo de consulta asistida (`/consult/audio`, `/consult/image`, recuperacion por ID y casos de error).
+
+### 14.3 Prueba de firmware sin hardware (unit test nativo)
+
+Importante: PlatformIO no es dependencia de este repositorio. Es una herramienta externa (extension de VS Code PlatformIO IDE) para compilar/cargar firmware y ejecutar tests del firmware.
+
+Opciones para ejecutar la prueba:
+1. Desde VS Code con PlatformIO IDE (recomendado para usuario no tecnico), usando el entorno `native`.
+2. Desde terminal, solo si tienes PlatformIO CLI instalado globalmente en tu equipo.
+
+Comando por terminal (opcional):
+
+```bash
+pio test -e native -d esp32_firmware
+```
+
+Que valida esta prueba:
+1. Base64 encode/decode.
+2. Construccion JSON de payload de audio.
+3. Construccion JSON de payload de imagen.
+4. Formula de duracion de audio.
+5. Logica de refresco de JWT.
+
+### 14.4 Prueba de interconexion backend-dispositivo (sin ESP32 fisico)
+
+Comando:
+
+```bash
+bash scripts/test_integration.sh
+```
+
+Este script hace:
+1. Levanta backend (si no esta levantado).
+2. Espera `GET /health` en estado OK.
+3. Ejecuta `scripts/simulate_device.py` (simula audio e imagen).
+4. Verifica campos clave de respuesta y cierra servicios.
+
+### 14.5 Resultados obtenidos en esta verificacion (2026-05-06)
+
+Resultado 1. Backend automatizado:
+1. Estado: APROBADO.
+2. Ejecucion: `d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests -ra`.
+3. Salida: `31 passed in 0.24s`.
+
+Resultado 2. Firmware unit test nativo:
+1. Estado: NO EJECUTADO.
+2. Motivo: `platformio`/`pio` no esta disponible en la terminal actual.
+3. Nota: este resultado no afecta al backend; el test de firmware se puede lanzar desde PlatformIO IDE en VS Code.
+
+Resultado 3. Integracion completa con simulador:
+1. Estado: NO EJECUTADO COMPLETO.
+2. Motivo: falta archivo `.env` para arrancar el stack con `scripts/test_integration.sh`.
+3. Mensaje observado: `.env file not found ... Copy .env.example .env`.
+
+### 14.6 Que hacer para completar lo pendiente
+
+1. Ejecutar el test de firmware desde PlatformIO IDE (VS Code) en el entorno `native`, o instalar PlatformIO CLI de forma global si prefieres terminal.
+2. Crear y completar `.env` (puedes partir de `.env.example`) para habilitar `bash scripts/test_integration.sh`.
+3. Repetir pruebas y guardar la salida en el historial de CI o en un reporte interno.
