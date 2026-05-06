@@ -120,15 +120,47 @@ if /I "!TTS_CHOICE!"=="S" (
     echo [OK] TTS deshabilitado — respuestas solo en texto
 )
 
-REM ── 8. Resumen ────────────────────────────────────────────────────────────
+REM ── 8. Instalar PlatformIO (para tests del firmware) ─────────────────────
+echo.
+echo Comprobando PlatformIO para pruebas del firmware...
+
+set "PIO_EXE=%USERPROFILE%\.platformio\penv\Scripts\pio.exe"
+
+if exist "!PIO_EXE!" (
+    echo [OK] PlatformIO ya instalado.
+) else (
+    echo Instalando PlatformIO ^(puede tardar 1-2 minutos^)...
+    pip install platformio --quiet
+    if errorlevel 1 (
+        echo [AVISO] No se pudo instalar PlatformIO automaticamente.
+        echo         Los tests del firmware no estaran disponibles.
+        echo         Para instalar manualmente: pip install platformio
+    ) else (
+        echo [OK] PlatformIO instalado.
+    )
+)
+
+REM ── 9. Corregir permisos del directorio de firmware ───────────────────────
+if exist "%~dp0..\esp32_firmware\.pio" (
+    icacls "%~dp0..\esp32_firmware\.pio" /grant "%USERNAME%:(OI)(CI)F" /T /Q >nul 2>&1
+    echo [OK] Permisos del firmware corregidos.
+)
+if exist "%~dp0..\esp32_firmware\test" (
+    icacls "%~dp0..\esp32_firmware\test" /grant "%USERNAME%:(OI)(CI)F" /T /Q >nul 2>&1
+)
+
+REM ── 10. Resumen ────────────────────────────────────────────────────────────
 echo.
 echo ══════════════════════════════════════════════════════
 echo    Configuracion completada.
 echo.
-echo    Para iniciar el sistema, ejecuta en PowerShell:
-echo      docker compose -f docker-compose.prod.yml up -d --build
+echo    Para iniciar el sistema:
+echo      scripts\run_backend.bat
 echo.
-echo    Para verificar que funciona, abre el navegador en:
+echo    Para probar el firmware del dispositivo:
+echo      scripts\test_firmware.bat
+echo.
+echo    Para verificar que el servidor funciona, abre:
 echo      !SERVER_ADDR!/health
 echo ══════════════════════════════════════════════════════
 echo.

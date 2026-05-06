@@ -25,3 +25,6 @@ Thumbs.db
 # Build artifacts
 build/
 dist/
+
+# PlatformIO build cache
+esp32_firmware/.pio/

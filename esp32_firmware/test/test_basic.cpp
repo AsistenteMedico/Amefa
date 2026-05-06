@@ -16,10 +16,71 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <mbedtls/base64.h>
 #include <ArduinoJson.h>
 
-// ─── helpers mirrored from api_client.cpp ────────────────────────────────────
+// ─── Base64 implementation ────────────────────────────────────────────────────
+// On-device: delegates to mbedtls (available via ESP-IDF).
+// Native/host: uses a self-contained RFC 4648 implementation so tests can run
+// without hardware-specific libraries.
+
+#ifdef NATIVE
+
+static const char kB64Chars[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+static size_t base64Encode(const uint8_t* src, size_t srcLen,
+                            char* dst, size_t dstCapacity) {
+    size_t i = 0, o = 0;
+    for (; i + 2 < srcLen && o + 4 < dstCapacity; i += 3, o += 4) {
+        dst[o]   = kB64Chars[(src[i]   >> 2) & 0x3F];
+        dst[o+1] = kB64Chars[((src[i]   & 0x03) << 4) | (src[i+1] >> 4)];
+        dst[o+2] = kB64Chars[((src[i+1] & 0x0F) << 2) | (src[i+2] >> 6)];
+        dst[o+3] = kB64Chars[src[i+2] & 0x3F];
+    }
+    if (i < srcLen && o + 4 < dstCapacity) {
+        dst[o] = kB64Chars[(src[i] >> 2) & 0x3F];
+        if (i + 1 < srcLen) {
+            dst[o+1] = kB64Chars[((src[i] & 0x03) << 4) | (src[i+1] >> 4)];
+            dst[o+2] = kB64Chars[(src[i+1] & 0x0F) << 2];
+        } else {
+            dst[o+1] = kB64Chars[(src[i] & 0x03) << 4];
+            dst[o+2] = '=';
+        }
+        dst[o+3] = '=';
+        o += 4;
+    }
+    dst[o] = '\0';
+    return o;
+}
+
+static int b64Val(char c) {
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '+') return 62;
+    if (c == '/') return 63;
+    return -1;
+}
+
+static size_t base64Decode(const char* src, size_t srcLen,
+                            uint8_t* dst, size_t dstCapacity) {
+    size_t o = 0;
+    for (size_t i = 0; i + 3 < srcLen && o + 3 <= dstCapacity; i += 4) {
+        int v0 = b64Val(src[i]);
+        int v1 = b64Val(src[i+1]);
+        int v2 = src[i+2] != '=' ? b64Val(src[i+2]) : 0;
+        int v3 = src[i+3] != '=' ? b64Val(src[i+3]) : 0;
+        if (v0 < 0 || v1 < 0) break;
+        dst[o++] = (uint8_t)((v0 << 2) | (v1 >> 4));
+        if (src[i+2] != '=') dst[o++] = (uint8_t)((v1 << 4) | (v2 >> 2));
+        if (src[i+3] != '=') dst[o++] = (uint8_t)((v2 << 6) | v3);
+    }
+    return o;
+}
+
+#else  // on-device: use mbedtls
+
+#include <mbedtls/base64.h>
 
 static size_t base64Encode(const uint8_t* src, size_t srcLen,
                             char* dst, size_t dstCapacity) {
@@ -37,6 +98,12 @@ static size_t base64Decode(const char* src, size_t srcLen,
                           (const unsigned char*)src, srcLen);
     return written;
 }
+
+#endif  // NATIVE
+
+// ─── Unity lifecycle hooks (required by Unity test runner) ───────────────────
+void setUp(void) {}
+void tearDown(void) {}
 
 // ─── Test 1: Base64 round-trip ────────────────────────────────────────────────
 
