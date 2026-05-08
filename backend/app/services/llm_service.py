@@ -1,8 +1,11 @@
+import logging
 import json
 import os
 from typing import Any
 
 import httpx
+
+_log = logging.getLogger(__name__)
 
 
 def preload_llm_client() -> None:
@@ -117,7 +120,17 @@ def _generate_with_ollama(
             "next_steps": [str(item) for item in next_steps] if isinstance(next_steps, list) else [],
             "confidence": conf,
         }
-    except Exception:
+    except json.JSONDecodeError as exc:
+        _log.warning("LLM: respuesta no es JSON valido: %s", exc)
+        return None
+    except httpx.HTTPStatusError as exc:
+        _log.warning("LLM: error HTTP %s desde Ollama: %s", exc.response.status_code, exc)
+        return None
+    except httpx.RequestError as exc:
+        _log.warning("LLM: no se pudo conectar con Ollama (%s): %s", base_url, exc)
+        return None
+    except Exception as exc:
+        _log.warning("LLM: error inesperado en generacion: %s", exc, exc_info=True)
         return None
 
 

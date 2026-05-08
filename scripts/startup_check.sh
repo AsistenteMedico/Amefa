@@ -103,7 +103,16 @@ echo "== 2) Archivo .env =="
 if [[ -f "$ENV_FILE" ]]; then
     pass ".env existe en la raiz"
 else
-    fail ".env no existe. Ejecuta: cp .env.example .env"
+    echo ""
+    echo "===================================================="
+    echo "[FAIL FATAL] .env no existe en: $ENV_FILE"
+    echo ""
+    echo "  El stack NO puede arrancar sin este fichero."
+    echo "  Solucion: cp .env.example .env"
+    echo "  Luego edita .env y rellena JWT_SECRET, JWT_PREVIOUS_SECRET"
+    echo "  y CORS_ALLOWED_ORIGINS con valores reales."
+    echo "===================================================="
+    exit 1
 fi
 
 echo ""
@@ -139,35 +148,71 @@ if [[ -f "$ENV_FILE" ]]; then
     else
         fail "APP_ENV no definido"
     fi
-else
-    warn "se omite validacion de variables porque .env no existe"
 fi
 
 echo ""
 echo "== 4) Modo simplificado para primer arranque =="
-if [[ -f "$ENV_FILE" ]]; then
-    otel_enabled="$(get_env_value OTEL_ENABLED)"
-    ai_llm_enabled="$(get_env_value AI_LLM_ENABLED)"
-    ai_tts_enabled="$(get_env_value AI_TTS_ENABLED)"
-    ai_preload_models="$(get_env_value AI_PRELOAD_MODELS)"
+otel_enabled="$(get_env_value OTEL_ENABLED)"
+ai_llm_enabled="$(get_env_value AI_LLM_ENABLED)"
+ai_tts_enabled="$(get_env_value AI_TTS_ENABLED)"
+ai_preload_models="$(get_env_value AI_PRELOAD_MODELS)"
 
-    [[ "$otel_enabled" == "false" ]] && pass "OTEL_ENABLED=false" || warn "OTEL_ENABLED recomendado: false para primer arranque"
-    [[ "$ai_llm_enabled" == "false" ]] && pass "AI_LLM_ENABLED=false" || warn "AI_LLM_ENABLED recomendado: false para primer arranque"
-    [[ "$ai_tts_enabled" == "false" ]] && pass "AI_TTS_ENABLED=false" || warn "AI_TTS_ENABLED recomendado: false para primer arranque"
-    [[ "$ai_preload_models" == "false" ]] && pass "AI_PRELOAD_MODELS=false" || warn "AI_PRELOAD_MODELS recomendado: false para primer arranque"
-fi
+[[ "$otel_enabled" == "false" ]] && pass "OTEL_ENABLED=false" || warn "OTEL_ENABLED recomendado: false para primer arranque"
+[[ "$ai_llm_enabled" == "false" ]] && pass "AI_LLM_ENABLED=false" || warn "AI_LLM_ENABLED recomendado: false para primer arranque"
+[[ "$ai_tts_enabled" == "false" ]] && pass "AI_TTS_ENABLED=false" || warn "AI_TTS_ENABLED recomendado: false para primer arranque"
+[[ "$ai_preload_models" == "false" ]] && pass "AI_PRELOAD_MODELS=false" || warn "AI_PRELOAD_MODELS recomendado: false para primer arranque"
 
 echo ""
-echo "== Resumen =="
-echo "PASS: $PASS_COUNT"
-echo "WARN: $WARN_COUNT"
-echo "FAIL: $FAIL_COUNT"
+echo "== Resumen preflight =="
+echo "PASS: $PASS_COUNT  WARN: $WARN_COUNT  FAIL: $FAIL_COUNT"
 
 if [[ "$FAIL_COUNT" -gt 0 ]]; then
     echo ""
-    echo "[startup_check] Estado: FALLA (corrige los FAIL antes de continuar)"
+    echo "===================================================="
+    echo "[startup_check] FALLA: corrige todos los FAIL antes de continuar."
+    echo "  Vuelve a ejecutar: bash scripts/startup_check.sh"
+    echo "===================================================="
     exit 1
 fi
 
 echo ""
-echo "[startup_check] Estado: OK para continuar con bash scripts/run_backend.sh up"
+echo "== 5) Healthcheck post-arranque (opcional) =="
+BACKEND_URL="${BACKEND_URL:-http://localhost:8000}"
+if [[ "${CHECK_HEALTH:-false}" == "true" ]] || [[ "${1:-}" == "--health" ]]; then
+    if has_command "curl"; then
+        echo "[startup_check] Esperando a que el backend quede healthy en $BACKEND_URL/health ..."
+        MAX_WAIT=60
+        elapsed=0
+        http_status=""
+        while [[ "$elapsed" -lt "$MAX_WAIT" ]]; do
+            http_status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 "$BACKEND_URL/health" 2>/dev/null || true)
+            if [[ "$http_status" == "200" ]]; then
+                break
+            fi
+            sleep 3
+            elapsed=$((elapsed + 3))
+        done
+        if [[ "$http_status" == "200" ]]; then
+            pass "backend healthy en $BACKEND_URL/health"
+        else
+            echo ""
+            echo "===================================================="
+            echo "[FAIL FATAL] El backend NO quedo healthy despues de ${MAX_WAIT}s."
+            echo "  Ultimo estado HTTP: ${http_status:-sin respuesta}"
+            echo "  Revisa los logs: docker compose logs backend --tail=50"
+            echo "===================================================="
+            exit 1
+        fi
+    else
+        warn "curl no disponible; no se pudo verificar /health"
+    fi
+else
+    echo "  (omitido; pasa --health o define CHECK_HEALTH=true para activar)"
+fi
+
+echo ""
+echo "===================================================="
+echo "[startup_check] LISTO. Ejecuta:"
+echo "  bash scripts/run_backend.sh up"
+echo "  o doble clic en scripts/run_backend.bat (Windows)"
+echo "===================================================="

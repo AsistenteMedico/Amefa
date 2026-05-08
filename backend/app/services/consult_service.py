@@ -1,6 +1,8 @@
 import base64
 import uuid
 
+from fastapi import HTTPException, status
+
 from backend.app.models.schemas import ConsultAudioPayload, ConsultImagePayload, ConsultResult
 from backend.app.services.guardrails_service import assess_urgency
 from backend.app.services.llm_service import generate_structured_clinical_response
@@ -16,7 +18,18 @@ _MEDICAL_DISCLAIMER = (
 
 
 def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
-    raw_audio = base64.b64decode(payload.audio_base64)
+    try:
+        raw_audio = base64.b64decode(payload.audio_base64, validate=True)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="audio_base64: contenido no es Base64 valido",
+        )
+    if len(raw_audio) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="audio_base64: el audio decodificado esta vacio",
+        )
     transcript, stt_conf = transcribe_audio(raw_audio, payload.transcript_hint)
 
     urgency, action = assess_urgency(transcript)
@@ -56,7 +69,18 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
 
 
 def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
-    raw_image = base64.b64decode(payload.image_base64)
+    try:
+        raw_image = base64.b64decode(payload.image_base64, validate=True)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="image_base64: contenido no es Base64 valido",
+        )
+    if len(raw_image) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="image_base64: la imagen decodificada esta vacia",
+        )
     ocr_text, ocr_conf = extract_text_from_image(raw_image, payload.ocr_hint)
 
     text_for_assessment = " ".join(part for part in [payload.question or "", ocr_text] if part)

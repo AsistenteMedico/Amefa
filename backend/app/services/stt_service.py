@@ -1,6 +1,9 @@
+import logging
 import os
 import struct
 from functools import lru_cache
+
+_log = logging.getLogger(__name__)
 
 
 def transcribe_audio(raw: bytes, transcript_hint: str | None = None) -> tuple[str, float]:
@@ -35,7 +38,8 @@ def _transcribe_with_whisper(raw: bytes) -> tuple[str, float]:
     try:
         from faster_whisper import WhisperModel
         import numpy as np
-    except Exception:
+    except ImportError as exc:
+        _log.warning("STT: faster-whisper o numpy no disponible: %s", exc)
         return "", 0.0
 
     model = _get_whisper_model()
@@ -64,7 +68,8 @@ def _transcribe_with_whisper(raw: bytes) -> tuple[str, float]:
         # faster-whisper exposes language probability in info.
         confidence = float(getattr(info, "language_probability", 0.75) or 0.75)
         return transcript, max(0.2, min(confidence, 0.99))
-    except Exception:
+    except Exception as exc:
+        _log.warning("STT: error durante transcripcion con Whisper: %s", exc, exc_info=True)
         return "", 0.0
 
 
@@ -84,7 +89,8 @@ def _get_whisper_model():
             compute_type=compute_type,
             download_root=model_dir,
         )
-    except Exception:
+    except Exception as exc:
+        _log.error("STT: no se pudo cargar el modelo Whisper '%s': %s", os.getenv("AI_STT_MODEL_SIZE", "small"), exc, exc_info=True)
         return None
 
 

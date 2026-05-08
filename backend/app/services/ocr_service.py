@@ -1,7 +1,11 @@
+import logging
 import os
 from functools import lru_cache
 from io import BytesIO
+
 from PIL import Image
+
+_log = logging.getLogger(__name__)
 
 
 def extract_text_from_image(raw: bytes, ocr_hint: str | None = None) -> tuple[str, float]:
@@ -31,7 +35,8 @@ def preload_ocr_model() -> None:
 def _extract_with_paddle(raw: bytes) -> tuple[str, float]:
     try:
         import numpy as np
-    except Exception:
+    except ImportError as exc:
+        _log.warning("OCR: numpy no disponible: %s", exc)
         return "", 0.0
 
     ocr = _get_paddle_ocr()
@@ -62,7 +67,8 @@ def _extract_with_paddle(raw: bytes) -> tuple[str, float]:
         merged = " ".join(t for t in texts if t)
         avg_score = sum(scores) / max(len(scores), 1)
         return merged, max(0.2, min(avg_score, 0.99))
-    except Exception:
+    except Exception as exc:
+        _log.warning("OCR: error durante extraccion de texto: %s", exc, exc_info=True)
         return "", 0.0
 
 
@@ -76,5 +82,6 @@ def _get_paddle_ocr():
             lang=os.getenv("AI_OCR_LANGUAGE", "es"),
             show_log=False,
         )
-    except Exception:
+    except Exception as exc:
+        _log.error("OCR: no se pudo cargar PaddleOCR: %s", exc, exc_info=True)
         return None

@@ -1,8 +1,11 @@
 import json
+import logging
 import os
 import threading
 from pathlib import Path
 from typing import Any
+
+_log = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _store: dict[str, dict[str, Any]] = {"audio": {}, "image": {}, "consult": {}}
@@ -23,5 +26,24 @@ def get_record(kind: str, record_id: str) -> dict[str, Any] | None:
 
 def _persist(kind: str, record_id: str, record: dict[str, Any]) -> None:
     path = _STORAGE_DIR / kind
-    path.mkdir(parents=True, exist_ok=True)
-    (path / f"{record_id}.json").write_text(json.dumps(record))
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        _log.error(
+            "STORAGE: no se pudo crear directorio '%s'. "
+            "Comprueba que STORAGE_DIR apunta a un volumen escribible o desactiva "
+            "STORAGE_PERSIST=false. Error: %s",
+            path,
+            exc,
+        )
+        return
+    try:
+        (path / f"{record_id}.json").write_text(json.dumps(record), encoding="utf-8")
+    except OSError as exc:
+        _log.error(
+            "STORAGE: no se pudo escribir registro '%s/%s'. "
+            "Filesystem posiblemente read-only. Error: %s",
+            kind,
+            record_id,
+            exc,
+        )
