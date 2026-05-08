@@ -564,124 +564,256 @@ where g++
 11. Crear y completar `.env` (puedes partir de `.env.example`) para habilitar `bash scripts/test_integration.sh`.
 12. Repetir pruebas y guardar la salida en el historial de CI o en un reporte interno.
 
-## 15. Checklist post-despliegue (5 minutos)
+## 15. Checklist de arranque (primer inicio)
 
-Usa esta lista para confirmar que el sistema esta listo para uso diario.
+Usa esta lista para arrancar el stack de forma segura y validar que el backend esta realmente operativo.
 
-### 15.1 Inicio rapido
+### 15.1 Verificar prerrequisitos
 
-Marca cada punto cuando termine correctamente:
-1. [ ] Ejecutaste [scripts/run_backend.bat](scripts/run_backend.bat).
-2. [ ] No aparecio error critico en la ventana.
-3. [ ] Abriste en navegador `https://localhost/health`.
-4. [ ] Viste respuesta `{"status":"ok"}`.
+Antes de arrancar, confirma:
+1. [ ] Docker esta instalado.
+2. [ ] Docker Compose funciona.
+3. [ ] Git esta instalado.
+4. [ ] Hay conexion a internet en el primer arranque.
+5. [ ] Hay espacio libre suficiente.
 
-Si falla aqui:
-1. Abre [scripts/view_logs.bat](scripts/view_logs.bat).
-2. Revisa si falta `.env` o si Docker no esta iniciado.
+Comandos:
 
-### 15.2 Validacion backend
+```bash
+bash scripts/startup_check.sh
+docker --version
+docker compose version
+git --version
+```
 
-1. [ ] `https://localhost/health` responde OK.
-2. [ ] `https://localhost/metrics` abre sin error.
-3. [ ] El backend se mantiene estable por al menos 60 segundos (sin reinicios continuos en logs).
+Tip: puedes usar solo bash scripts/startup_check.sh para validar automaticamente los pasos 15.1 a 15.4.
 
-### 15.3 Validacion de flujo dispositivo-backend (sin ESP32)
+### 15.2 Confirmar que existe .env
 
-En terminal (opcional pero recomendado):
+El arranque falla si no existe .env.
+
+1. [ ] Existe el archivo .env en la raiz del repositorio.
+
+Si no existe:
+
+```bash
+cp .env.example .env
+```
+
+### 15.3 Revisar variables minimas obligatorias
+
+Abre .env y valida esto:
+1. [ ] JWT_SECRET no es CHANGE_ME_SECRET.
+2. [ ] JWT_PREVIOUS_SECRET no es CHANGE_ME_PREVIOUS_SECRET.
+3. [ ] CORS_ALLOWED_ORIGINS tiene un valor valido.
+4. [ ] APP_ENV=production o el valor deseado.
+
+Ejemplo minimo recomendado para primera prueba:
+
+```dotenv
+APP_ENV=production
+LOG_LEVEL=INFO
+
+JWT_SECRET=pon_aqui_un_secreto_largo_y_aleatorio
+JWT_PREVIOUS_SECRET=pon_aqui_otro_secreto_largo_y_aleatorio
+JWT_EXPIRES_SECONDS=900
+RATE_LIMIT_PER_MINUTE=60/minute
+CORS_ALLOWED_ORIGINS=https://localhost
+
+OTEL_ENABLED=false
+
+AI_PRELOAD_MODELS=false
+AI_STT_ENABLED=true
+AI_OCR_ENABLED=true
+AI_RAG_ENABLED=true
+AI_LLM_ENABLED=false
+AI_TTS_ENABLED=false
+```
+
+### 15.4 Simplificar el primer arranque
+
+Para evitar problemas iniciales:
+1. [ ] OTEL_ENABLED=false.
+2. [ ] AI_LLM_ENABLED=false.
+3. [ ] AI_TTS_ENABLED=false.
+4. [ ] AI_PRELOAD_MODELS=false.
+
+Esto reduce riesgos por servicios opcionales y por precarga pesada en el primer inicio.
+
+### 15.5 Construir y arrancar el stack
+
+Lanza el sistema:
+
+```bash
+bash scripts/run_backend.sh up
+```
+
+Comprobar:
+1. [ ] No aparece el error .env file not found.
+2. [ ] Docker build termina sin error.
+3. [ ] Los contenedores arrancan.
+
+### 15.6 Ver estado de contenedores
+
+Despues del arranque:
+
+```bash
+docker compose -f docker-compose.prod.yml ps
+```
+
+Verifica:
+1. [ ] backend esta Up.
+2. [ ] nginx esta Up.
+3. [ ] otel-collector esta Up.
+4. [ ] ollama esta Up si AI_LLM_ENABLED=true.
+5. [ ] tts esta Up si AI_TTS_ENABLED=true.
+
+### 15.7 Validar healthcheck real
+
+No te fies solo del mensaje Stack running.
+
+Prueba:
+
+```bash
+curl -k https://localhost/health
+```
+
+Resultado esperado:
+
+```json
+{"status":"ok"}
+```
+
+Checklist:
+1. [ ] /health responde.
+2. [ ] Responde con {"status":"ok"}.
+
+### 15.8 Revisar logs si algo falla
+
+Si no responde /health:
+
+```bash
+bash scripts/run_backend.sh logs
+```
+
+Buscar especialmente:
+1. [ ] Errores de import de Python.
+2. [ ] Errores de dependencias nativas.
+3. [ ] Errores por JWT_SECRET.
+4. [ ] Reinicios continuos del backend.
+5. [ ] Errores de conexion a servicios opcionales.
+
+### 15.9 Probar autenticacion
+
+Comprobar que no falla el secreto JWT:
+
+```bash
+curl -k -X POST https://localhost/auth/token \
+	-H "Content-Type: application/json" \
+	-d '{"subject":"device-test"}'
+```
+
+Resultado esperado:
+1. [ ] Devuelve access_token.
+2. [ ] No devuelve error 500.
+
+Si falla aqui, revisa JWT_SECRET.
+
+### 15.10 Probar endpoint raiz y metricas
+
+Comandos:
+
+```bash
+curl -k https://localhost/
+curl -k https://localhost/metrics
+```
+
+Verifica:
+1. [ ] / responde.
+2. [ ] /metrics responde sin error.
+
+### 15.11 Validacion de integracion basica
+
+Si el backend ya arranco bien:
 
 ```bash
 bash scripts/test_integration.sh
 ```
 
-Marca:
-1. [ ] El script termina sin errores.
-2. [ ] Se valida campo `status=processed` para audio.
-3. [ ] Se valida `record_id` en respuestas.
-4. [ ] Se valida informacion de imagen (`size_bytes`, `dimensions`).
+Checklist:
+1. [ ] El script empieza sin error.
+2. [ ] Encuentra backend en estado OK.
+3. [ ] Ejecuta simulacion.
+4. [ ] Termina sin fallo.
 
-Si falla por `.env`:
-1. [ ] Ejecutaste [scripts/setup.bat](scripts/setup.bat) para generarlo/configurarlo.
-2. [ ] Repetiste `bash scripts/test_integration.sh`.
+Si falla por .env, vuelve al paso 15.2.
 
-### 15.4 Validacion de firmware (sin hardware)
+### 15.12 Senales de error tipicas
 
-Desde PlatformIO IDE en VS Code:
-1. [ ] Ejecutaste test en entorno `native`.
-2. [ ] Pasaron pruebas de Base64, JSON de payloads y calculo de duracion.
+Marca si aparece alguno:
+1. [ ] .env file not found.
+2. [ ] JWT_SECRET must be set for production.
+3. [ ] backend en unhealthy.
+4. [ ] curl -k https://localhost/health no responde.
+5. [ ] Error al descargar o build de dependencias pesadas.
+6. [ ] Timeout en primer arranque.
+7. [ ] Contenedor backend reiniciando.
 
-Alternativa por terminal (si tienes CLI global):
+### 15.13 Estado final (semaforo)
+
+Verde:
+1. [ ] bash scripts/run_backend.sh up termina sin error.
+2. [ ] curl -k https://localhost/health devuelve {"status":"ok"}.
+3. [ ] /auth/token devuelve token.
+4. [ ] Logs sin errores criticos.
+
+Amarillo:
+1. [ ] backend arranca, pero hay warnings o servicios opcionales fallan.
+2. [ ] health tarda demasiado.
+3. [ ] integracion aun no validada.
+
+Rojo:
+1. [ ] no existe .env.
+2. [ ] backend no levanta.
+3. [ ] healthcheck falla.
+4. [ ] autenticacion rompe.
+5. [ ] contenedores reinician.
+
+### 15.14 Comandos rapidos
 
 ```bash
-pio test -e native -d esp32_firmware
+bash scripts/startup_check.sh
+cp .env.example .env
+bash scripts/run_backend.sh up
+docker compose -f docker-compose.prod.yml ps
+curl -k https://localhost/health
+curl -k -X POST https://localhost/auth/token -H "Content-Type: application/json" -d '{"subject":"device-test"}'
+bash scripts/run_backend.sh logs
 ```
 
-### 15.5 Cierre seguro
+### 15.15 Validacion rapida para Linux
 
-1. [ ] Guardaste evidencia basica (captura o copia de salida de pruebas).
-2. [ ] Si terminas la sesion, ejecutaste [scripts/stop_backend.bat](scripts/stop_backend.bat).
-3. [ ] Si necesitabas aplicar cambios, usaste [scripts/restart_backend.bat](scripts/restart_backend.bat).
+Si estas desplegando en Linux, puedes validar todo con un solo comando:
 
-### 15.6 Criterio final de aprobado
-
-Considera despliegue APROBADO cuando:
-1. [ ] Salud del backend OK (`/health`).
-2. [ ] Integracion simulada completada sin errores.
-3. [ ] Test de firmware `native` ejecutado correctamente (o planificado y registrado si aun no aplica).
-
-### 15.7 Hoja de verificacion completada (2026-05-06)
-
-Registro real de esta sesion:
-
-| Bloque | Estado | Evidencia | Accion siguiente |
-|---|---|---|---|
-| Backend (`pytest`) | APROBADO | `31 passed in 0.24s` | Ninguna |
-| Firmware (`pio test -e native`) | FALLA DE ENTORNO | Toolchain instalado, pero compilacion falla con `Permission denied` al leer fuentes | Reabrir terminal, ejecutar como admin o revisar antivirus/control de carpetas |
-| Integracion (`bash scripts/test_integration.sh`) | BLOQUEADO | Error: falta `.env` | Ejecutar `scripts/setup.bat` y repetir |
-
-Decision de despliegue actual:
-1. Backend listo para pruebas funcionales.
-2. Firmware pendiente de resolver permisos locales para cerrar validacion `native`.
-3. Integracion simulada pendiente de configurar `.env`.
-
-## 16. Version super simple (modo semaforo)
-
-Si no tienes experiencia tecnica, revisa solo esto:
-
-### 16.1 Verde (todo bien)
-
-Estas en VERDE si se cumplen los 3 puntos:
-1. [ ] `https://localhost/health` responde `{"status":"ok"}`.
-2. [ ] El comando de firmware termina sin error:
-
-```powershell
-& "C:/Users/angel/.platformio/penv/Scripts/platformio.exe" test -e native -d esp32_firmware
+```bash
+bash scripts/quick_validate_linux.sh --with-start
 ```
 
-3. [ ] `bash scripts/test_integration.sh` termina en PASS.
+Si ya tienes el stack arriba y solo quieres comprobar estado:
 
-### 16.2 Amarillo (falta configurar algo)
+```bash
+bash scripts/quick_validate_linux.sh
+```
 
-Estas en AMARILLO si el backend funciona pero falta uno de estos puntos:
-1. Firmware falla por entorno (toolchain o permisos).
-2. Integracion falla por `.env` faltante o incompleto.
+Esta validacion comprueba automaticamente:
+1. docker y docker compose funcionales.
+2. existencia de .env.
+3. estado de contenedores.
+4. /health con {"status":"ok"}.
+5. /auth/token con access_token.
+6. / y /metrics accesibles.
 
-Accion minima:
-1. Ejecuta [scripts/setup.bat](scripts/setup.bat).
-2. Repite pruebas de firmware e integracion.
-
-### 16.3 Rojo (detener y corregir)
-
-Estas en ROJO si `/health` no responde o Docker no inicia.
-
-Accion minima:
-1. Ejecuta [scripts/view_logs.bat](scripts/view_logs.bat).
-2. Corrige el error principal mostrado.
-3. Reinicia con [scripts/restart_backend.bat](scripts/restart_backend.bat).
-
-### 16.4 Estado real de esta maquina (2026-05-06)
-
-1. Backend: VERDE.
-2. Toolchain C/C++: INSTALADO (LLVM-MinGW por winget).
-3. Firmware native: AMARILLO (error de permisos de lectura durante compilacion).
-4. Integracion simulada: AMARILLO (pendiente `.env`).
+Salida para usuario no tecnico (modo semaforo):
+1. VERDE: todo correcto.
+2. AMARILLO: hay advertencias, pero el sistema responde.
+3. ROJO: hay fallos criticos con sugerencias de correccion inmediatas en pantalla.

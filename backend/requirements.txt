@@ -7,8 +7,8 @@ opentelemetry-api==1.28.2
 opentelemetry-sdk==1.28.2
 opentelemetry-exporter-otlp==1.28.2
 opentelemetry-instrumentation-fastapi==0.49b2
-Pillow==11.2.1
-numpy==2.1.2
+Pillow==10.4.0
+numpy==1.26.4
 faster-whisper==1.1.0
 paddleocr==2.8.1
 opencv-python-headless==4.10.0.84

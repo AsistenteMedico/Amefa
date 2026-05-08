@@ -20,12 +20,13 @@ set "CMD=%~1"
 if "%CMD%"=="" set "CMD=up"
 
 set "BASH_EXE="
-where bash >nul 2>&1
-if not errorlevel 1 (
-    set "BASH_EXE=bash"
+REM Prefer Git Bash on Windows to avoid WSL bash without Docker integration.
+if exist "C:\Program Files\Git\bin\bash.exe" (
+    set "BASH_EXE=C:\Program Files\Git\bin\bash.exe"
 ) else (
-    if exist "C:\Program Files\Git\bin\bash.exe" (
-        set "BASH_EXE=C:\Program Files\Git\bin\bash.exe"
+    where bash >nul 2>&1
+    if not errorlevel 1 (
+        set "BASH_EXE=bash"
     )
 )
 
