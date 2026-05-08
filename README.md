@@ -587,6 +587,8 @@ git --version
 ```
 
 Tip: puedes usar solo bash scripts/startup_check.sh para validar automaticamente los pasos 15.1 a 15.4.
+Tip: `bash scripts/startup_check.sh --health` (legacy) equivale a `--health-backend`.
+Tip: para backend interno usa `--health-backend`; para HTTPS publico (nginx/TLS) usa `--health-public`; para ambos usa `--health-all`.
 
 ### 15.2 Confirmar que existe .env
 
@@ -672,10 +674,38 @@ Verifica:
 
 No te fies solo del mensaje Stack running.
 
+Puedes validar ambas capas de forma separada:
+
+1. Backend interno (sin nginx):
+
+```bash
+bash scripts/startup_check.sh --health-backend
+```
+
+2. Superficie publica HTTPS (nginx/TLS):
+
+```bash
+bash scripts/startup_check.sh --health-public
+```
+
+3. Ambas capas (recomendado en validacion final):
+
+```bash
+bash scripts/startup_check.sh --health-all
+```
+
+Comprobacion manual HTTPS via nginx (proxy):
+
 Prueba:
 
 ```bash
 curl -k https://localhost/health
+```
+
+Si quieres validar backend directo (sin nginx), usa:
+
+```bash
+curl http://localhost:8000/health
 ```
 
 Resultado esperado:
@@ -783,6 +813,7 @@ Rojo:
 
 ```bash
 bash scripts/startup_check.sh
+bash scripts/startup_check.sh --health-all
 cp .env.example .env
 bash scripts/run_backend.sh up
 docker compose -f docker-compose.prod.yml ps

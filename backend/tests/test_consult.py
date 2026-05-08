@@ -1,4 +1,7 @@
 import base64
+import io
+
+from PIL import Image
 
 
 def _audio_payload() -> dict:
@@ -13,7 +16,9 @@ def _audio_payload() -> dict:
 
 
 def _image_payload() -> dict:
-    raw_image = b"this-is-a-fake-image-content-for-mvp"
+    buf = io.BytesIO()
+    Image.new("RGB", (32, 24), color=(80, 110, 140)).save(buf, format="JPEG")
+    raw_image = buf.getvalue()
     return {
         "device_id": "device-123",
         "timestamp": 1700000000,
@@ -96,3 +101,35 @@ def test_consult_image_invalid_format_422(client, auth_headers) -> None:
     payload["format"] = "bmp"
     response = client.post("/consult/image", json=payload, headers=auth_headers)
     assert response.status_code == 422
+
+
+def test_consult_audio_rejects_invalid_base64(client, auth_headers) -> None:
+    payload = _audio_payload()
+    payload["audio_base64"] = "@@not-base64@@"
+    response = client.post("/consult/audio", json=payload, headers=auth_headers)
+    assert response.status_code == 422
+    assert "no es Base64 valido" in response.json()["detail"]
+
+
+def test_consult_audio_rejects_odd_pcm_length(client, auth_headers) -> None:
+    payload = _audio_payload()
+    payload["audio_base64"] = base64.b64encode(b"\x01\x02\x03").decode()
+    response = client.post("/consult/audio", json=payload, headers=auth_headers)
+    assert response.status_code == 422
+    assert "longitud de bytes impar" in response.json()["detail"]
+
+
+def test_consult_image_rejects_invalid_base64(client, auth_headers) -> None:
+    payload = _image_payload()
+    payload["image_base64"] = "@@not-base64@@"
+    response = client.post("/consult/image", json=payload, headers=auth_headers)
+    assert response.status_code == 422
+    assert "no es Base64 valido" in response.json()["detail"]
+
+
+def test_consult_image_rejects_corrupted_truncated_payload(client, auth_headers) -> None:
+    payload = _image_payload()
+    payload["image_base64"] = base64.b64encode(b"not-a-real-image").decode()
+    response = client.post("/consult/image", json=payload, headers=auth_headers)
+    assert response.status_code == 422
+    assert "imagen" in response.json()["detail"].lower()

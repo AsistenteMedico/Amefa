@@ -39,11 +39,12 @@ def _transcribe_with_whisper(raw: bytes) -> tuple[str, float]:
         from faster_whisper import WhisperModel
         import numpy as np
     except ImportError as exc:
-        _log.warning("STT: faster-whisper o numpy no disponible: %s", exc)
+        _log.error("STT: AI_STT_ENABLED=true pero faltan dependencias (faster-whisper/numpy): %s", exc)
         return "", 0.0
 
     model = _get_whisper_model()
     if model is None:
+        _log.error("STT: AI_STT_ENABLED=true pero el modelo Whisper no se pudo inicializar")
         return "", 0.0
 
     audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0

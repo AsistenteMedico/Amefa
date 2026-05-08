@@ -47,3 +47,4 @@ def _persist(kind: str, record_id: str, record: dict[str, Any]) -> None:
             record_id,
             exc,
         )
+        return

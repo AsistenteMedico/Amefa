@@ -8,7 +8,7 @@ class AudioPayload(BaseModel):
     timestamp: int = Field(ge=0)
     sample_rate: int = Field(ge=8000, le=96000)
     channels: int = Field(ge=1, le=2)
-    audio_base64: str = Field(min_length=16)
+    audio_base64: str
 
 
 class ImagePayload(BaseModel):
@@ -17,7 +17,7 @@ class ImagePayload(BaseModel):
     device_id: str = Field(min_length=3, max_length=64)
     timestamp: int = Field(ge=0)
     format: str = Field(pattern="^(jpeg|jpg|png)$")
-    image_base64: str = Field(min_length=16)
+    image_base64: str
 
 
 class TokenRequest(BaseModel):
@@ -61,7 +61,7 @@ class ConsultAudioPayload(BaseModel):
     timestamp: int = Field(ge=0)
     language: str = Field(default="es", min_length=2, max_length=8)
     query_type: str = Field(pattern="^(symptoms|medication|general)$")
-    audio_base64: str = Field(min_length=16)
+    audio_base64: str
     transcript_hint: str | None = Field(default=None, min_length=3, max_length=3000)
 
 
@@ -73,7 +73,7 @@ class ConsultImagePayload(BaseModel):
     language: str = Field(default="es", min_length=2, max_length=8)
     query_type: str = Field(pattern="^(skin|medication|document|general)$")
     format: str = Field(pattern="^(jpeg|jpg|png)$")
-    image_base64: str = Field(min_length=16)
+    image_base64: str
     question: str | None = Field(default=None, min_length=3, max_length=1500)
     ocr_hint: str | None = Field(default=None, min_length=3, max_length=3000)
 

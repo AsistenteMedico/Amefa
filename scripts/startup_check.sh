@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # startup_check.sh — Preflight checks for first backend startup.
-# Usage: bash scripts/startup_check.sh
+# Usage:
+#   bash scripts/startup_check.sh
+#   bash scripts/startup_check.sh --health-backend
+#   bash scripts/startup_check.sh --health-public
+#   bash scripts/startup_check.sh --health-all
+# Legacy:
+#   bash scripts/startup_check.sh --health    # equivale a --health-backend
 
 set -euo pipefail
 
@@ -11,6 +17,7 @@ ENV_FILE="$PROJECT_ROOT/.env"
 PASS_COUNT=0
 WARN_COUNT=0
 FAIL_COUNT=0
+CURL_CMD="${STARTUP_CHECK_CURL_CMD:-}"
 
 pass() {
     echo "[PASS] $1"
@@ -28,7 +35,19 @@ fail() {
 }
 
 has_command() {
+    if [[ "$1" == "curl" && -n "$CURL_CMD" ]]; then
+        [[ -x "$CURL_CMD" ]]
+        return
+    fi
     command -v "$1" >/dev/null 2>&1
+}
+
+run_curl() {
+    if [[ -n "$CURL_CMD" ]]; then
+        "$CURL_CMD" "$@"
+    else
+        curl "$@"
+    fi
 }
 
 get_env_value() {
@@ -178,36 +197,86 @@ fi
 echo ""
 echo "== 5) Healthcheck post-arranque (opcional) =="
 BACKEND_URL="${BACKEND_URL:-http://localhost:8000}"
-if [[ "${CHECK_HEALTH:-false}" == "true" ]] || [[ "${1:-}" == "--health" ]]; then
-    if has_command "curl"; then
-        echo "[startup_check] Esperando a que el backend quede healthy en $BACKEND_URL/health ..."
-        MAX_WAIT=60
-        elapsed=0
-        http_status=""
-        while [[ "$elapsed" -lt "$MAX_WAIT" ]]; do
-            http_status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 "$BACKEND_URL/health" 2>/dev/null || true)
-            if [[ "$http_status" == "200" ]]; then
-                break
-            fi
-            sleep 3
-            elapsed=$((elapsed + 3))
-        done
-        if [[ "$http_status" == "200" ]]; then
-            pass "backend healthy en $BACKEND_URL/health"
-        else
-            echo ""
-            echo "===================================================="
-            echo "[FAIL FATAL] El backend NO quedo healthy despues de ${MAX_WAIT}s."
-            echo "  Ultimo estado HTTP: ${http_status:-sin respuesta}"
-            echo "  Revisa los logs: docker compose logs backend --tail=50"
-            echo "===================================================="
+PUBLIC_HEALTH_URL="${PUBLIC_HEALTH_URL:-https://localhost}"
+HEALTH_MODE="none"
+
+if [[ "${CHECK_HEALTH:-false}" == "true" ]]; then
+    HEALTH_MODE="backend"
+fi
+
+for arg in "$@"; do
+    case "$arg" in
+        --health|--health-backend)
+            HEALTH_MODE="backend"
+            ;;
+        --health-public)
+            HEALTH_MODE="public"
+            ;;
+        --health-all)
+            HEALTH_MODE="all"
+            ;;
+        *)
+            echo "[startup_check] Argumento no reconocido: $arg"
+            echo "Uso: bash scripts/startup_check.sh [--health-backend|--health-public|--health-all]"
             exit 1
+            ;;
+    esac
+done
+
+check_health_endpoint() {
+    local label="$1"
+    local url="$2"
+    local curl_insecure="$3"
+    local max_wait="${HEALTH_MAX_WAIT_SECONDS:-60}"
+    local retry_wait="${HEALTH_RETRY_SECONDS:-3}"
+    local elapsed=0
+    local http_status=""
+
+    echo "[startup_check] Esperando healthcheck de ${label}: ${url}/health"
+    while [[ "$elapsed" -lt "$max_wait" ]]; do
+        if [[ "$curl_insecure" == "true" ]]; then
+            http_status=$(run_curl -k -s -o /dev/null -w "%{http_code}" --max-time 3 "${url}/health" 2>/dev/null || true)
+        else
+            http_status=$(run_curl -s -o /dev/null -w "%{http_code}" --max-time 3 "${url}/health" 2>/dev/null || true)
+        fi
+        if [[ "$http_status" == "200" ]]; then
+            pass "${label} healthy en ${url}/health"
+            return 0
+        fi
+        sleep "$retry_wait"
+        elapsed=$((elapsed + retry_wait))
+    done
+
+    echo ""
+    echo "===================================================="
+    echo "[FAIL FATAL] ${label} no quedo healthy despues de ${max_wait}s."
+    echo "  URL: ${url}/health"
+    echo "  Ultimo estado HTTP: ${http_status:-sin respuesta}"
+    if [[ "$label" == "backend interno" ]]; then
+        echo "  Revisa: docker compose logs backend --tail=50"
+    else
+        echo "  Revisa: docker compose logs nginx --tail=50"
+    fi
+    echo "===================================================="
+    exit 1
+}
+
+if [[ "$HEALTH_MODE" != "none" ]]; then
+    if has_command "curl"; then
+        echo "[startup_check] Modo healthcheck: $HEALTH_MODE"
+        if [[ "$HEALTH_MODE" == "backend" || "$HEALTH_MODE" == "all" ]]; then
+            echo "[startup_check] backend interno (sin nginx): $BACKEND_URL"
+            check_health_endpoint "backend interno" "$BACKEND_URL" "false"
+        fi
+        if [[ "$HEALTH_MODE" == "public" || "$HEALTH_MODE" == "all" ]]; then
+            echo "[startup_check] superficie publica (nginx/TLS): $PUBLIC_HEALTH_URL"
+            check_health_endpoint "proxy publico nginx/TLS" "$PUBLIC_HEALTH_URL" "true"
         fi
     else
-        warn "curl no disponible; no se pudo verificar /health"
+        warn "curl no disponible; no se pudo verificar healthcheck"
     fi
 else
-    echo "  (omitido; pasa --health o define CHECK_HEALTH=true para activar)"
+    echo "  (omitido; usa --health-backend, --health-public, --health-all o CHECK_HEALTH=true)"
 fi
 
 echo ""

@@ -88,3 +88,25 @@ def test_audio_speech_classified(client: TestClient, auth_headers: dict) -> None
     r = client.post("/audio", json=payload, headers=auth_headers)
     assert r.status_code == 200
     assert r.json()["ai_label"] == "speech"
+
+
+def test_audio_rejects_invalid_base64(client: TestClient, auth_headers: dict) -> None:
+    bad = {**VALID_AUDIO, "audio_base64": "@@not-base64@@"}
+    r = client.post("/audio", json=bad, headers=auth_headers)
+    assert r.status_code == 422
+    assert "no es Base64 valido" in r.json()["detail"]
+
+
+def test_audio_rejects_empty_decoded_payload(client: TestClient, auth_headers: dict) -> None:
+    bad = {**VALID_AUDIO, "audio_base64": base64.b64encode(b"").decode()}
+    r = client.post("/audio", json=bad, headers=auth_headers)
+    assert r.status_code == 422
+    assert "audio decodificado esta vacio" in r.json()["detail"]
+
+
+def test_audio_rejects_odd_pcm_length(client: TestClient, auth_headers: dict) -> None:
+    odd_pcm = b"\x01\x02\x03"
+    bad = {**VALID_AUDIO, "audio_base64": base64.b64encode(odd_pcm).decode()}
+    r = client.post("/audio", json=bad, headers=auth_headers)
+    assert r.status_code == 422
+    assert "longitud de bytes impar" in r.json()["detail"]

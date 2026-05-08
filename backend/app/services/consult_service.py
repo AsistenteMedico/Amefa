@@ -1,10 +1,11 @@
-import base64
 import uuid
-
-from fastapi import HTTPException, status
 
 from backend.app.models.schemas import ConsultAudioPayload, ConsultImagePayload, ConsultResult
 from backend.app.services.guardrails_service import assess_urgency
+from backend.app.services.input_validation import (
+    decode_and_validate_image_base64,
+    decode_audio_pcm_base64,
+)
 from backend.app.services.llm_service import generate_structured_clinical_response
 from backend.app.services.ocr_service import extract_text_from_image
 from backend.app.services.rag_service import retrieve_context, summarize_context
@@ -18,18 +19,7 @@ _MEDICAL_DISCLAIMER = (
 
 
 def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
-    try:
-        raw_audio = base64.b64decode(payload.audio_base64, validate=True)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="audio_base64: contenido no es Base64 valido",
-        )
-    if len(raw_audio) == 0:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="audio_base64: el audio decodificado esta vacio",
-        )
+    raw_audio = decode_audio_pcm_base64(payload.audio_base64)
     transcript, stt_conf = transcribe_audio(raw_audio, payload.transcript_hint)
 
     urgency, action = assess_urgency(transcript)
@@ -69,18 +59,7 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
 
 
 def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
-    try:
-        raw_image = base64.b64decode(payload.image_base64, validate=True)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="image_base64: contenido no es Base64 valido",
-        )
-    if len(raw_image) == 0:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="image_base64: la imagen decodificada esta vacia",
-        )
+    raw_image, _, _ = decode_and_validate_image_base64(payload.image_base64)
     ocr_text, ocr_conf = extract_text_from_image(raw_image, payload.ocr_hint)
 
     text_for_assessment = " ".join(part for part in [payload.question or "", ocr_text] if part)

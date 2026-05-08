@@ -36,11 +36,12 @@ def _extract_with_paddle(raw: bytes) -> tuple[str, float]:
     try:
         import numpy as np
     except ImportError as exc:
-        _log.warning("OCR: numpy no disponible: %s", exc)
+        _log.error("OCR: AI_OCR_ENABLED=true pero numpy no disponible: %s", exc)
         return "", 0.0
 
     ocr = _get_paddle_ocr()
     if ocr is None:
+        _log.error("OCR: AI_OCR_ENABLED=true pero PaddleOCR no se pudo inicializar")
         return "", 0.0
 
     try:

@@ -103,3 +103,25 @@ def test_image_unique_record_ids(client: TestClient, auth_headers: dict) -> None
     r1 = client.post("/image", json=VALID_IMAGE_JPEG, headers=auth_headers)
     r2 = client.post("/image", json=VALID_IMAGE_JPEG, headers=auth_headers)
     assert r1.json()["record_id"] != r2.json()["record_id"]
+
+
+def test_image_rejects_invalid_base64(client: TestClient, auth_headers: dict) -> None:
+    bad = {**VALID_IMAGE_JPEG, "image_base64": "@@not-base64@@"}
+    r = client.post("/image", json=bad, headers=auth_headers)
+    assert r.status_code == 422
+    assert "no es Base64 valido" in r.json()["detail"]
+
+
+def test_image_rejects_empty_decoded_payload(client: TestClient, auth_headers: dict) -> None:
+    bad = {**VALID_IMAGE_JPEG, "image_base64": base64.b64encode(b"").decode()}
+    r = client.post("/image", json=bad, headers=auth_headers)
+    assert r.status_code == 422
+    assert "imagen decodificada esta vacia" in r.json()["detail"]
+
+
+def test_image_rejects_corrupted_truncated_payload(client: TestClient, auth_headers: dict) -> None:
+    corrupted = _JPEG_BYTES[:20]
+    bad = {**VALID_IMAGE_JPEG, "image_base64": base64.b64encode(corrupted).decode()}
+    r = client.post("/image", json=bad, headers=auth_headers)
+    assert r.status_code == 422
+    assert "imagen" in r.json()["detail"].lower()

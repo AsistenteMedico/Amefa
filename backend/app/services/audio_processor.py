@@ -1,32 +1,13 @@
-import base64
 import uuid
-
-from fastapi import HTTPException, status
 
 from backend.app.models.schemas import AudioPayload, AudioResult
 from backend.app.services.ai_engine import classify_audio
+from backend.app.services.input_validation import decode_audio_pcm_base64
 from backend.app.utils.storage import store_record
 
 
 def process_audio(payload: AudioPayload) -> AudioResult:
-    try:
-        raw = base64.b64decode(payload.audio_base64, validate=True)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="audio_base64: contenido no es Base64 valido",
-        )
-    if len(raw) == 0:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="audio_base64: el audio decodificado esta vacio",
-        )
-    # PCM 16-bit requires an even number of bytes.
-    if len(raw) % 2 != 0:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="audio_base64: longitud de bytes impar; se esperan muestras PCM 16-bit",
-        )
+    raw = decode_audio_pcm_base64(payload.audio_base64)
 
     # Duration from raw 16-bit PCM (2 bytes/sample).
     bytes_per_sample = 2
