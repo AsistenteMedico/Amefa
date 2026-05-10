@@ -2,21 +2,26 @@
 
 ## O que é AMEFA?
 
-AMEFA é um sistema inteligente de consulta médica que funciona sem internet. Você pode:
+AMEFA é um sistema inteligente de consulta médica composto por:
+- 🖥️ **Backend**: servidor que processa consultas médicas (executado em PC/servidor)
+- 📱 **Dispositivo cliente**: ESP32 (hardware) ou telefone Android (app)
+- 📡 **Conexão**: comunicam via WiFi local sem internet externo
+
+Você pode:
 - 🗣️ **Falar** sobre seus sintomas
 - 📸 **Fotografar** condições de pele, medicamentos ou receitas
 - 👂 **Ouvir** recomendações médicas
 
-Tudo **privado, seguro e offline**.
+Tudo **privado, seguro e em rede local**.
 
 ## Características
 
 ✅ **Consulta por voz** - Fale naturalmente  
 ✅ **Consulta por imagem** - Mostre seus sintomas  
 ✅ **Resposta em voz** - Ouça as recomendações  
-✅ **Offline** - Funciona sem internet  
-✅ **Privado** - Seus dados permanecem no dispositivo  
-✅ **Disponível 24/7** - Sempre pronto  
+✅ **Privado** - Seus dados permanecem na rede local  
+✅ **Rede WiFi local** - Backend + Dispositivo(s) cliente comunicando
+✅ **Disponível 24/7** - Sempre pronto enquanto o backend está em execução  
 
 ## Instalação Rápida (Sem Experiência Técnica)
 

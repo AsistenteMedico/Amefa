@@ -2,21 +2,26 @@
 
 ## Was ist AMEFA?
 
-AMEFA ist ein intelligentes medizinisches Beratungssystem, das ohne Internet funktioniert. Sie können:
+AMEFA ist ein intelligentes medizinisches Beratungssystem bestehend aus:
+- 🖥️ **Backend**: Server, der medizinische Anfragen verarbeitet (läuft auf PC/Server)
+- 📱 **Client-Gerät**: ESP32 (Hardware) oder Android-Telefon (App)
+- 📡 **Verbindung**: Kommunizieren über lokales WiFi ohne externes Internet
+
+Sie können:
 - 🗣️ **Sprechen** Sie über Ihre Symptome
 - 📸 **Fotografieren** Sie Hauterkrankungen, Medikamente oder Rezepte
 - 👂 **Hören** Sie medizinische Empfehlungen
 
-Alles **privat, sicher und offline**.
+Alles **privat, sicher und lokal vernetzt**.
 
 ## Funktionen
 
 ✅ **Sprachberatung** - Sprechen Sie natürlich  
 ✅ **Bildberatung** - Zeigen Sie Ihre Symptome  
 ✅ **Sprachantwort** - Hören Sie Empfehlungen  
-✅ **Offline** - Funktioniert ohne Internet  
-✅ **Privat** - Ihre Daten bleiben auf dem Gerät  
-✅ **24/7 Verfügbar** - Immer bereit  
+✅ **Privat** - Ihre Daten bleiben im lokalen Netzwerk  
+✅ **Lokales WiFi-Netzwerk** - Backend + Client-Gerät(e) kommunizieren
+✅ **24/7 Verfügbar** - Immer bereit, wenn Backend läuft  
 
 ## Schnellinstallation (Keine Technischen Kenntnisse)
 
