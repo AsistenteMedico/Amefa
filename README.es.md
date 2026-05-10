@@ -5,11 +5,12 @@
 AMEFA es un sistema de consulta médica inteligente compuesto por:
 - 🖥️ **Backend**: servidor que procesa consultas médicas (corre en PC/servidor)
 - 📱 **Dispositivo cliente**: ESP32 (hardware) o teléfono Android (app)
-- 📡 **Conexión**: se comunican vía WiFi local sin necesidad de internet externo durante operación
+- 📡 **Conexión**: se comunican por red local WiFi o con servidor remoto (VPN/Internet seguro)
 
 ⚠️ **Nota importante sobre internet**:
 - **Setup inicial (1ª vez)**: SÍ requiere internet para descargar Docker, modelos IA, etc.
-- **Uso diario**: NO requiere internet externo. Funciona 100% en red local WiFi.
+- **Uso diario en red local**: NO requiere internet externo.
+- **Uso diario con servidor remoto**: SÍ requiere internet o VPN entre cliente y backend.
 
 Hablas o muestras una foto de:
 - 🩹 Síntomas en tu piel
@@ -23,8 +24,8 @@ Y obtienes información médica inmediata **de forma privada y segura**.
 ✅ **Consultas por voz** - Solo habla al dispositivo  
 ✅ **Consultas por imagen** - Fotografía lo que te preocupa  
 ✅ **Respuestas en voz** - Escucha las recomendaciones  
-✅ **Privado** - Tus datos nunca salen de la red local  
-✅ **Red local WiFi** - Backend + Dispositivo(s) cliente comunicándose
+✅ **Privado** - Tus datos viajan en red controlada (LAN/VPN/HTTPS)  
+✅ **Topología flexible** - Backend local o backend remoto
 ✅ **Disponible 24/7** - Funciona siempre mientras el backend esté activo  
 
 ## Instalación Rápida (Sin Experiencia Técnica)

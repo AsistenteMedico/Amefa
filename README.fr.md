@@ -5,11 +5,12 @@
 AMEFA est un système de consultation médicale intelligent composé de :
 - 🖥️ **Backend** : serveur qui traite les consultations (s'exécute sur PC/serveur)
 - 📱 **Appareil client** : ESP32 (matériel) ou téléphone Android (application)
-- 📡 **Connexion** : communiquent via WiFi local sans internet externe pendant le fonctionnement
+- 📡 **Connexion** : communiquent via WiFi local ou avec un serveur distant (VPN/Internet sécurisé)
 
 ⚠️ **Note importante sur internet** :
 - **Configuration initiale (première fois)** : OUI, requiert internet pour télécharger Docker, modèles IA, etc.
-- **Utilisation quotidienne** : NON, internet externe non requis. Fonctionne 100% sur le réseau WiFi local.
+- **Utilisation quotidienne en réseau local** : NON, internet externe non requis.
+- **Utilisation quotidienne avec serveur distant** : OUI, internet ou VPN requis entre client et backend.
 
 Vous pouvez :
 - 🗣️ **Parler** de vos symptômes
@@ -23,8 +24,8 @@ Tout **privé, sécurisé et en réseau local**.
 ✅ **Consultation par voix** - Parlez naturellement  
 ✅ **Consultation par image** - Montrez vos symptômes  
 ✅ **Réponse vocale** - Écoutez les recommandations  
-✅ **Privé** - Vos données restent sur le réseau local  
-✅ **Réseau WiFi local** - Backend + Appareil(s) client communiquant
+✅ **Privé** - Vos données circulent sur un réseau contrôlé (LAN/VPN/HTTPS)  
+✅ **Topologie flexible** - Backend local ou backend distant
 ✅ **Disponible 24h/24** - Toujours prêt quand le backend fonctionne  
 
 ## Installation Rapide (Sans Expérience Technique)
