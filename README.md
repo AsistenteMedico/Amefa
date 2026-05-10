@@ -23,23 +23,50 @@ It supports both deployment topologies:
 
 ## Quick Start
 
-### Windows
+### ⚙️ First-Time Setup Required
 
-1. Run [scripts/setup.bat](scripts/setup.bat)
-2. Run [scripts/run_backend.bat](scripts/run_backend.bat)
-3. Open `https://localhost/health`
+`.venv` and `.env` are NOT included in the repository (stored in `.gitignore` for security).  
+You must create them first:
 
-### Linux/macOS
+**Windows:**
+```powershell
+PowerShell -ExecutionPolicy Bypass -File scripts\setup_venv.ps1
+```
 
-1. Run `bash scripts/setup.sh`
-2. Run `bash scripts/run_backend.sh`
-3. Open `https://localhost/health`
+**Linux/macOS:**
+```bash
+bash scripts/setup_venv.sh
+```
+
+See [SETUP.md](SETUP.md) for detailed installation instructions.
+
+### Start Backend
+
+**Windows:**
+```powershell
+PowerShell -ExecutionPolicy Bypass -File scripts\start_backend.ps1 -Command up
+```
+
+**Linux/macOS:**
+```bash
+bash scripts/run_backend.sh up
+```
+
+**Access Backend:**
+- Web UI: `https://localhost`
+- API: `http://localhost:8000`
+- Health check: `curl http://localhost:8000/health`
 
 Expected health response:
 
 ```json
 {"status":"ok"}
 ```
+
+## Documentation
+
+- **[SETUP.md](SETUP.md)** - Complete installation guide (Python, Docker, Android)
+- **[BACKEND_GUIDE.md](BACKEND_GUIDE.md)** - Backend operation and logs
 
 ## Android Client
 

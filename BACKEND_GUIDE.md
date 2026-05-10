@@ -1,5 +1,50 @@
 # Healthcare Device Platform - Backend Setup Guide
 
+## ⚙️ First-Time Setup
+
+### 1. Create Python Virtual Environment
+
+The `.venv` folder is NOT in the repository (it's in `.gitignore` for security). You must create it first.
+
+#### On Windows:
+```powershell
+cd d:\Ameba
+PowerShell -ExecutionPolicy Bypass -File scripts\setup_venv.ps1
+```
+
+#### On Linux/macOS:
+```bash
+cd ~/Ameba
+bash scripts/setup_venv.sh
+```
+
+This script will:
+- ✓ Check that Python 3.9+ is installed
+- ✓ Create `.venv` folder
+- ✓ Activate the environment
+- ✓ Upgrade pip, setuptools, wheel
+- ✓ Optionally install backend dependencies
+
+### 2. Docker Setup (Optional for Direct Backend Development)
+
+If you want to run the backend locally without Docker:
+
+```powershell
+# Windows
+.\\.venv\Scripts\Activate.ps1
+pip install -r backend/requirements.txt
+cd backend
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+```bash
+# Linux/macOS
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+cd backend
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
 ## ✅ Backend is Now Running!
 
 ### Current Status
