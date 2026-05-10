@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <domain-config>
+        <domain includeSubdomains="true">api.amefa.local</domain>
+        <domain includeSubdomains="true">amefa.local</domain>
+    </domain-config>
+</data-extraction-rules>
