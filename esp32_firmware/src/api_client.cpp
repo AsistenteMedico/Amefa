@@ -9,12 +9,21 @@
 // Use the CA cert defined in user_config.h when non-empty; fall back to
 // insecure mode (no cert validation) only when BACKEND_CA_CERT is "".
 // Production deployments should always provide a CA cert.
+#if !defined(BACKEND_CA_CERT) || (sizeof(BACKEND_CA_CERT) == 1)
+#  warning "BACKEND_CA_CERT is empty: TLS certificate validation is DISABLED. " \
+           "Set a CA cert in user_config.h before deploying to production."
+#endif
+
 static void _configureClient(WiFiClientSecure& client) {
     static const char kCACert[] = BACKEND_CA_CERT;
     if (kCACert[0] != '\0') {
         client.setCACert(kCACert);
     } else {
-        client.setInsecure();  // Accept any cert — development/local only
+        // No CA cert configured — accept any certificate.
+        // WARNING: vulnerable to MITM attacks. Only use during local development.
+        LOGE("TLS: certificate validation disabled (BACKEND_CA_CERT is empty). "
+             "Set a CA cert in user_config.h for production use.");
+        client.setInsecure();
     }
 }
 

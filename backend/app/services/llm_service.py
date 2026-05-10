@@ -1,6 +1,7 @@
 import logging
 import json
 import os
+import atexit
 import threading
 from typing import Any
 
@@ -21,6 +22,7 @@ def _get_llm_client() -> httpx.Client:
             if _llm_client is None:
                 timeout = float(os.getenv("AI_LLM_TIMEOUT_SECONDS", "20"))
                 _llm_client = httpx.Client(timeout=timeout)
+                atexit.register(_llm_client.close)
     return _llm_client
 
 

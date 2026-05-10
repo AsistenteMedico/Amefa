@@ -193,10 +193,13 @@ def test_consult_image_accepts_optional_question(client, auth_headers) -> None:
 # ─── Base64 strict validation ─────────────────────────────────────────────────
 
 def test_backend_rejects_base64_with_newlines(client, auth_headers) -> None:
-    """Android Base64.DEFAULT inserts \\n — backend validate=True must reject it."""
+    """Android Base64.DEFAULT inserts \\n every 76 chars (MIME encoding).
+    The backend's validate=True rejects any character outside the base64 alphabet,
+    which includes \\n. Using Base64.NO_WRAP on Android avoids this."""
     raw = b"\x00\x01" * 8000
-    # Manually insert newlines (mimics Android Base64.DEFAULT behaviour)
-    b64_with_newlines = base64.encodebytes(raw).decode()  # encodebytes adds \n
+    # encodebytes produces MIME-style base64 with \\n every 76 chars,
+    # matching what Android's Base64.DEFAULT produces.
+    b64_with_newlines = base64.encodebytes(raw).decode()
     assert "\n" in b64_with_newlines
 
     payload = _audio_payload(audio_base64=b64_with_newlines)
