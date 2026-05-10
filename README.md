@@ -334,7 +334,74 @@ Busca mensajes de consulta procesada y respuesta TTS.
 
 Si todo esto ocurre, la primera puesta en marcha esta completada.
 
-## 9. Operacion diaria
+## 9. Cliente Android (APK)
+
+AMEFA incluye un cliente nativo Android escrito en Kotlin + Jetpack Compose con soporte para consultas de audio e imagen.
+
+### 9.1 Requisitos Previos
+
+Para compilar el APK necesitas:
+
+1. **Java Development Kit (JDK) 17**
+   - Descargar desde: https://adoptium.net/
+   - Verificar: `java -version`
+
+2. **Android SDK Command-line Tools (REQUISITO CRÍTICO)**
+   
+   Este es el requisito más importante. El script de compilación depende de que `sdkmanager` esté disponible en tu PATH del sistema.
+   
+   Pasos:
+   1. Descargar Android SDK Command-line Tools desde: https://developer.android.com/studio/command-line
+   2. Extraer en una carpeta (ej: `C:\android-sdk` en Windows o `~/Android/Sdk` en Linux/macOS)
+   3. **Agregar a tu PATH del sistema:**
+      - **Windows**: Agregar `C:\android-sdk\cmdline-tools\latest\bin` a la variable PATH
+      - **Linux/macOS**: Exportar en `.bashrc` o `.zshrc`: `export PATH=$PATH:~/Android/Sdk/cmdline-tools/latest/bin`
+   4. Verificar: `sdkmanager --version`
+
+### 9.2 Compilar APK
+
+**Desde Windows:**
+```bash
+cd ..
+scripts\build_android_apk.bat
+```
+
+**Desde Linux/macOS:**
+```bash
+cd ..
+scripts/build_android_apk.sh
+```
+
+El script verificará automáticamente que:
+- `sdkmanager` está disponible en PATH
+- Instalará componentes necesarios del SDK (APIs, build-tools, etc.)
+- Compilará el APK
+
+**Salida:** `android_client/app/build/outputs/apk/debug/app-debug.apk`
+
+### 9.3 Instalar en dispositivo
+
+```bash
+adb install -r android_client/app/build/outputs/apk/debug/app-debug.apk
+```
+
+### 9.4 Configuración
+
+Edita `android_client/app/src/main/java/com/healthcare/android/MainActivity.kt` línea 99:
+
+```kotlin
+.baseUrl("http://192.168.1.100:8000/")  // Cambiar a tu IP/dominio del backend AMEFA
+```
+
+### 9.5 Desarrollo
+
+Para editar el código Android:
+1. Abre Android Studio
+2. Abre la carpeta `android_client`
+3. Edita el código en `app/src/main/java`
+4. Ejecuta `Run > Run 'app'` para probar en emulador o dispositivo
+
+## 10. Operacion diaria
 
 Arrancar:
 
@@ -367,12 +434,12 @@ bash scripts/run_backend.sh down
 3. No hay audio: revisa conexion de MAX98357A y que TTS este activado en setup.
 4. No conecta al backend: revisa BACKEND_BASE_URL en [esp32_firmware/include/user_config.h](esp32_firmware/include/user_config.h).
 
-## 11. Nota de seguridad sanitaria
+## 12. Nota de seguridad sanitaria
 
 Este sistema ayuda, pero no reemplaza la evaluacion medica profesional.
 Ante una emergencia real, contacta a los servicios de emergencia de inmediato.
 
-## 12. Contribuir (sin experiencia tecnica)
+## 13. Contribuir (sin experiencia tecnica)
 
 Si quieres ayudar al proyecto, puedes contribuir de forma muy simple:
 1. Abre un "Issue" en GitHub y describe el problema o mejora en palabras simples.
