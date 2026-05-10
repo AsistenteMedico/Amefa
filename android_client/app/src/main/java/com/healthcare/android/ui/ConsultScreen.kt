@@ -2,6 +2,7 @@ package com.healthcare.android.ui
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -15,9 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.healthcare.android.SettingsActivity
 import com.healthcare.android.viewmodel.ConsultMode
 import com.healthcare.android.viewmodel.ConsultViewModel
 
@@ -26,6 +29,7 @@ fun ConsultScreen(
     viewModel: ConsultViewModel,
     onNavigateBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState
     
     val imageLauncher = rememberLauncherForActivityResult(
@@ -142,14 +146,39 @@ fun ConsultScreen(
             }
         }
 
-        // Back button
-        Button(
-            onClick = onNavigateBack,
+        // Bottom action buttons
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(45.dp)
+                .height(45.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Back")
+            Button(
+                onClick = onNavigateBack,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondary
+                )
+            ) {
+                Text("← Back")
+            }
+            
+            Button(
+                onClick = {
+                    val intent = Intent(context, SettingsActivity::class.java)
+                    context.startActivity(intent)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.tertiary
+                )
+            ) {
+                Text("⚙️ Settings")
+            }
         }
     }
 }

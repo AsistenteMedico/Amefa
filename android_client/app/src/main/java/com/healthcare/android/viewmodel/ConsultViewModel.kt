@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.healthcare.android.data.ConsultRepository
+import com.healthcare.android.data.SettingsRepository
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 
@@ -37,6 +38,8 @@ class ConsultViewModel(
     private val repository: ConsultRepository,
     private val deviceId: String
 ) : ViewModel() {
+
+    private val settingsRepository = SettingsRepository(context)
 
     private val _uiState = mutableStateOf(ConsultUiState())
     val uiState: State<ConsultUiState> = _uiState
@@ -101,7 +104,7 @@ class ConsultViewModel(
                 
                 val audioBuffer = ByteArray(bufferSize)
                 val output = ByteArrayOutputStream()
-                val recordingDuration = 4000 // 4 segundos en ms
+                val recordingDuration = settingsRepository.getRecordingDurationMs() // Read from settings
                 val startTime = System.currentTimeMillis()
                 
                 while (System.currentTimeMillis() - startTime < recordingDuration) {

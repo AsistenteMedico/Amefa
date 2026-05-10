@@ -70,15 +70,30 @@ android_client/
 
 ## Flujo de Uso de la Aplicación
 
-### 1. Conexión al Backend
+### 1. Configuración del Servidor (Pantalla de Settings) ✨ NUEVO
 
-**NOTA IMPORTANTE:** Actualmente la dirección del servidor está hardcodeada en el código.
+Antes de usar la app, **configura la dirección de tu servidor** sin editar código:
 
-**Estado actual:**
-- En emulador: `http://10.0.2.2:8000/` (IP especial para localhost desde emulador)
-- En dispositivo físico: **Requiere editar código** (ver sección "Configuración de servidor" abajo)
+1. Abre la app AMEFA
+2. Presiona botón **"⚙️ Settings"** (abajo a la derecha)
+3. Ingresa:
+   - **Backend Host**: IP o dominio (ej: 192.168.1.100)
+   - **Port**: puerto (default: 8000)
+   - **Use HTTPS**: activa si usas HTTPS
+   - **Recording Duration**: duración de audio en ms (default: 4000)
+4. Presiona **"💾 Save Settings"**
+5. Vuelve a consultas
 
-**Solución propuesta:** En futuras versiones, agregar pantalla de configuración para ingresar dirección dinámica.
+**Ejemplo configuraciones:**
+
+| Escenario | Host | Port | HTTPS |
+|-----------|------|------|-------|
+| Red local (PC) | 192.168.1.100 | 8000 | No |
+| Red local (Servidor) | 192.168.50.10 | 8000 | No |
+| Internet seguro | api.tudominio.com | 443 | Sí |
+| Emulador (default) | 10.0.2.2 | 8000 | No |
+
+⚠️ **Nota**: Si no configuras nada, usa el default (emulador: 10.0.2.2:8000).
 
 ### 2. Pantalla Principal
 
@@ -167,29 +182,36 @@ Si `audio_available: true`, la app puede reproducir respuesta:
 
 ## Configuración del Servidor
 
-### Para Emulador
+### ✨ Opción 1: UI de Configuración (RECOMENDADO - Sin código)
 
-Sin cambios necesarios, usa el default:
-```
-http://10.0.2.2:8000/
-```
+**La forma más fácil:**
 
-### Para Dispositivo Físico o IP Local
+1. Abre la app
+2. Presiona **"⚙️ Settings"**
+3. Completa el formulario
+4. Presiona **"💾 Save Settings"**
+5. ¡Listo!
 
-**OPCIÓN 1: Editar código (actual)**
+Los settings se guardan en `SharedPreferences` del teléfono y persisten entre reinicios.
+
+### Opción 2: Editar Código (Obsoleto - Solo si necesitas cambio permanente)
+
+Si prefieres hardcodear la dirección en el código:
 
 Edita `app/src/main/java/com/healthcare/android/MainActivity.kt`:
 
 ```kotlin
 private fun createApiService(): ApiService {
-    // CAMBIAR ESTA LÍNEA:
-    .baseUrl("http://10.0.2.2:8000/")  // ← Emulador
+    val settingsRepository = SettingsRepository(this)
+    val baseUrl = if (settingsRepository.isConfigured()) {
+        settingsRepository.buildBaseUrl()
+    } else {
+        "http://192.168.1.100:8000/"  // ← Cambia a tu IP
+    }
     
-    // A ESTA (ejemplo con IP local):
-    .baseUrl("http://192.168.1.100:8000/")  // ← Red local
-    
-    // O ESTA (servidor remoto):
-    .baseUrl("https://api.tudominio.com/")  // ← HTTPS remoto
+    val retrofit = Retrofit.Builder()
+        .baseUrl(baseUrl)
+        ...
 }
 ```
 
@@ -199,33 +221,49 @@ Luego recompila:
 ./gradlew assembleDebug      # Linux/macOS
 ```
 
-**OPCIÓN 2: Archivo de configuración (recomendado para futuras versiones)**
+### Opción 3: Archivo de Configuración (Avanzado)
 
 Crear `local.properties`:
 ```properties
-BACKEND_URL=http://192.168.1.100:8000/
+BACKEND_URL=192.168.1.100
+BACKEND_PORT=8000
+USE_HTTPS=false
 ```
 
 Luego en `MainActivity.kt`:
 ```kotlin
 val properties = Properties()
 properties.load(File("local.properties").inputStream())
-val backendUrl = properties.getProperty("BACKEND_URL", "http://10.0.2.2:8000/")
-.baseUrl(backendUrl)
+val url = properties.getProperty("BACKEND_URL", "10.0.2.2")
+val baseUrl = "http://$url:8000/"
 ```
 
-**OPCIÓN 3: Pantalla de configuración (mejor opción)**
+---
 
-Agregar nueva Activity `SettingsActivity.kt` donde el usuario ingrese:
-- Dirección del backend (input text)
-- Puerto (default 8000)
-- HTTPS sí/no
-- Guardar en SharedPreferences
+## Validación de Servidor
 
-```kotlin
-val sharedPref = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
-val backendUrl = sharedPref.getString("backend_url", "http://10.0.2.2:8000/")
-```
+La app valida automáticamente:
+- ✅ WiFi conectado
+- ✅ Dirección válida (no vacía)
+- ✅ Puerto válido (1-65535)
+- ⚠️ Conectividad con backend (intenta conexión al submeter consulta)
+
+Si hay error, verás mensaje rojo con detalles.
+
+---
+
+## Duración de Grabación Personalizable
+
+La duración de audio se puede cambiar desde **Settings**:
+
+- **Default**: 4000 ms (4 segundos)
+- **Rango válido**: 1000 - 60000 ms (1-60 segundos)
+- **Cómo cambiar**: 
+  1. Abre Settings
+  2. Modifica "Recording Duration (milliseconds)"
+  3. Presiona Save
+
+**Nota**: Para dispositivos lentos o con mucho ruido, aumentar a 5-6 segundos puede mejorar precisión.
 
 ---
 

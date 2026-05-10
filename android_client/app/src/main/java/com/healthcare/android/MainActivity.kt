@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import com.healthcare.android.data.ApiService
 import com.healthcare.android.data.ConsultRepository
+import com.healthcare.android.data.SettingsRepository
 import com.healthcare.android.data.TokenManager
 import com.healthcare.android.ui.ConsultScreen
 import com.healthcare.android.ui.theme.AMEFAAndroidClientTheme
@@ -113,8 +114,16 @@ class MainActivity : ComponentActivity() {
             })
             .build()
 
+        // Read backend URL from settings (or use default)
+        val settingsRepository = SettingsRepository(this)
+        val baseUrl = if (settingsRepository.isConfigured()) {
+            settingsRepository.buildBaseUrl()
+        } else {
+            "http://10.0.2.2:8000/" // Default for emulator
+        }
+
         val retrofit = Retrofit.Builder()
-            .baseUrl("http://10.0.2.2:8000/") // Android emulator localhost
+            .baseUrl(baseUrl)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .client(httpClient)
             .build()
