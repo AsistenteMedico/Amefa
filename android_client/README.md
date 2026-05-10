@@ -194,49 +194,11 @@ Si `audio_available: true`, la app puede reproducir respuesta:
 
 Los settings se guardan en `SharedPreferences` del teléfono y persisten entre reinicios.
 
-### Opción 2: Editar Código (Obsoleto - Solo si necesitas cambio permanente)
+### Opción 2: Configuración Administrada (Avanzado)
 
-Si prefieres hardcodear la dirección en el código:
+Si necesitas preconfigurar dispositivos para despliegue masivo, usa valores por defecto de la app durante el empaquetado, pero para uso diario el flujo recomendado sigue siendo la pantalla **Settings**.
 
-Edita `app/src/main/java/com/healthcare/android/MainActivity.kt`:
-
-```kotlin
-private fun createApiService(): ApiService {
-    val settingsRepository = SettingsRepository(this)
-    val baseUrl = if (settingsRepository.isConfigured()) {
-        settingsRepository.buildBaseUrl()
-    } else {
-        "http://192.168.1.100:8000/"  // ← Cambia a tu IP
-    }
-    
-    val retrofit = Retrofit.Builder()
-        .baseUrl(baseUrl)
-        ...
-}
-```
-
-Luego recompila:
-```bash
-./gradlew.bat assembleDebug  # Windows
-./gradlew assembleDebug      # Linux/macOS
-```
-
-### Opción 3: Archivo de Configuración (Avanzado)
-
-Crear `local.properties`:
-```properties
-BACKEND_URL=192.168.1.100
-BACKEND_PORT=8000
-USE_HTTPS=false
-```
-
-Luego en `MainActivity.kt`:
-```kotlin
-val properties = Properties()
-properties.load(File("local.properties").inputStream())
-val url = properties.getProperty("BACKEND_URL", "10.0.2.2")
-val baseUrl = "http://$url:8000/"
-```
+Para usuarios finales, evita editar código: la app ya permite cambiar host, puerto y HTTPS desde UI.
 
 ---
 
@@ -324,11 +286,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### API Backend
 
-Editar `MainActivity.kt` línea de `baseUrl`:
+Configurable desde la app en **Settings**:
 
-```kotlin
-.baseUrl("http://192.168.1.100:8000/")  // Tu servidor AMEFA
-```
+1. Abre AMEFA
+2. Presiona **⚙️ Settings**
+3. Configura host, puerto y HTTPS
+4. Guarda con **Save Settings**
 
 ### Permisos Requeridos
 
