@@ -5,8 +5,22 @@
 #include <mbedtls/base64.h>
 #include "include/config.h"
 
+// ─── TLS helper ──────────────────────────────────────────────────────────────
+// Use the CA cert defined in user_config.h when non-empty; fall back to
+// insecure mode (no cert validation) only when BACKEND_CA_CERT is "".
+// Production deployments should always provide a CA cert.
+static void _configureClient(WiFiClientSecure& client) {
+    static const char kCACert[] = BACKEND_CA_CERT;
+    if (kCACert[0] != '\0') {
+        client.setCACert(kCACert);
+    } else {
+        client.setInsecure();  // Accept any cert — development/local only
+    }
+}
+
 void ApiClient::begin(const char* baseUrl) {
     strncpy(_baseUrl, baseUrl, sizeof(_baseUrl) - 1);
+    _baseUrl[sizeof(_baseUrl) - 1] = '\0';
     LOGI("ApiClient ready. Base URL: %s", _baseUrl);
 }
 
@@ -147,7 +161,7 @@ ApiResult ApiClient::postImage(const char* deviceId,
 
 bool ApiClient::checkHealth() {
     WiFiClientSecure client;
-    client.setInsecure();  // Accept self-signed certs (change to CA cert in production)
+    _configureClient(client);
 
     HTTPClient http;
     String url = String(_baseUrl) + BACKEND_HEALTH_PATH;
@@ -162,7 +176,7 @@ bool ApiClient::checkHealth() {
 int ApiClient::_postJson(const char* path, const String& body, String& responseOut,
                          uint32_t timeoutMs) {
     WiFiClientSecure client;
-    client.setInsecure();  // Accept self-signed certs
+    _configureClient(client);
 
     HTTPClient http;
     String url = String(_baseUrl) + path;
@@ -235,7 +249,7 @@ ConsultResult ApiClient::postConsultAudio(const char* deviceId,
 int ApiClient::_getBinary(const char* path, uint8_t** dataOut, size_t* lenOut,
                            uint32_t timeoutMs) {
     WiFiClientSecure client;
-    client.setInsecure();
+    _configureClient(client);
 
     HTTPClient http;
     String url = String(_baseUrl) + path;

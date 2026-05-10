@@ -30,3 +30,10 @@
 //      Si tienes varios ESP32-CAM, cambia este nombre en cada uno.
 //      Usa sólo letras, números y guiones. Sin espacios.
 #define DEVICE_ID "esp32cam-001"
+
+// ── 5. Certificado CA para validar el servidor HTTPS (recomendado) ────────────
+//      Copia aquí el certificado PEM de tu CA (o del servidor en modo auto-firmado).
+//      Si se deja vacío (""), el firmware acepta cualquier certificado (inseguro;
+//      sólo para desarrollo local).
+//      Ejemplo: #define BACKEND_CA_CERT "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n"
+#define BACKEND_CA_CERT ""

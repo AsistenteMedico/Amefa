@@ -13,11 +13,10 @@ def classify_audio(raw: bytes, sample_rate: int, channels: int) -> tuple[str, fl
         return "silence", 0.99
 
     # Energy proxy: mean absolute value of signed 16-bit samples.
-    import struct
+    import numpy as np
 
-    n_samples = len(raw) // 2
-    samples = struct.unpack_from(f"<{n_samples}h", raw, 0)
-    mean_energy = sum(abs(s) for s in samples) / max(n_samples, 1)
+    samples = np.frombuffer(raw, dtype="<i2")
+    mean_energy = float(np.mean(np.abs(samples)))
 
     if mean_energy > 3000:
         return "speech", 0.80

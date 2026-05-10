@@ -2,16 +2,12 @@ package com.healthcare.android.data
 
 import android.util.Base64
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import retrofit2.HttpException
 import java.io.IOException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.TimeZone
 
 class ConsultRepository(
     private val apiServiceProvider: ApiServiceProvider,
@@ -21,10 +17,10 @@ class ConsultRepository(
 ) {
     
     suspend fun submitAudioConsult(audioBytes: ByteArray): ConsultResult = withContext(Dispatchers.IO) {
-        val audioBase64 = Base64.encodeToString(audioBytes, Base64.DEFAULT)
+        val audioBase64 = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
         val payload = ConsultAudioPayload(
             device_id = deviceId,
-            timestamp = getCurrentTimestamp(),
+            timestamp = getCurrentTimestampSeconds(),
             language = language,
             audio_base64 = audioBase64
         )
@@ -36,13 +32,13 @@ class ConsultRepository(
 
     suspend fun submitImageConsult(question: String, imageBytes: ByteArray): ConsultResult = 
         withContext(Dispatchers.IO) {
-            val imageBase64 = Base64.encodeToString(imageBytes, Base64.DEFAULT)
+            val imageBase64 = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
             val payload = ConsultImagePayload(
                 device_id = deviceId,
-                timestamp = getCurrentTimestamp(),
+                timestamp = getCurrentTimestampSeconds(),
                 language = language,
                 image_base64 = imageBase64,
-                question_text = question
+                question = question
             )
 
             executeConsultation { token, apiService ->
@@ -99,10 +95,8 @@ class ConsultRepository(
         throw lastError ?: IllegalStateException("Unknown network error")
     }
 
-    private fun getCurrentTimestamp(): String {
-        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
-        sdf.timeZone = TimeZone.getTimeZone("UTC")
-        return sdf.format(Date())
+    private fun getCurrentTimestampSeconds(): Long {
+        return System.currentTimeMillis() / 1000L
     }
 }
 
@@ -139,10 +133,7 @@ class TokenManager(
 
     private suspend fun authenticateLocked() {
         val response = apiServiceProvider.getApiService().authenticate(
-            AuthRequest(
-                device_id = deviceId,
-                device_name = android.os.Build.MODEL
-            )
+            AuthRequest(subject = deviceId)
         )
 
         currentToken = response.access_token
