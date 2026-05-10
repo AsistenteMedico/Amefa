@@ -159,6 +159,7 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ### 在手机上安装
 
+**方法 1：通过 Android Debug Bridge**
 ```bash
 # 在开发者模式下通过 USB 连接手机
 adb install android_client/app/build/outputs/apk/debug/app-debug.apk
@@ -173,6 +174,15 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 
 **注意：** 您的手机可能会警告未知来源。
 转到设置 > 安全并启用"未知应用程序"。
+
+### 使用应用
+
+1. 在手机上打开 AMEFA
+2. 选择模式：**音频**（麦克风）或**图像**（照片）
+3. **音频**：按"Record"按钮 → 说话 4 秒钟
+4. **图像**：选择照片 → 提问 → 提交
+5. 等待屏幕上的响应
+6. 可选地通过音频收听（点击扬声器图标）
 
 ## 硬件设置（可选）
 

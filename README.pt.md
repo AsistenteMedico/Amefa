@@ -175,7 +175,15 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 **Nota:** Seu telefone pode avisar sobre fontes desconhecidas.
 Vá para Configurações > Segurança e ative "Apps desconhecidos".
 
-## Configuração de Hardware (Opcional)
+### Usar o aplicativo
+
+1. Abra AMEFA no seu telefone
+2. Escolha o modo: **Áudio** (microfone) ou **Imagem** (foto)
+3. **Áudio**: Pressione "Record" → fale 4 segundos
+4. **Imagem**: Selecione foto → faça pergunta → envie
+5. Aguarde resposta na tela
+6. Ouça opcionalmente via áudio (toque no ícone de alto-falante)
+
 
 Se você deseja usar o dispositivo físico:
 
