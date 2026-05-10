@@ -102,21 +102,14 @@ bash scripts/run_backend.sh
 
 ### ⚠️ 关键：配置后端地址
 
-应用程序需要知道您的后端在哪里。**在构建前编辑：**
+应用现在提供 Settings 设置页面，不再需要修改代码。
 
-**对于本地后端 (192.168.1.100:8000) ：**
-```
-编辑 : android_client/app/src/main/java/com/healthcare/android/MainActivity.kt
-行 : .baseUrl("http://10.0.2.2:8000/")
-更改为 : .baseUrl("http://192.168.1.100:8000/")
-```
+1. 在手机上打开 AMEFA。
+2. 点击 **Settings**。
+3. 配置主机、端口、HTTPS 和录音时长。
+4. 点击 **Save Settings**。
 
-**对于远程后端 (HTTPS 域) ：**
-```
-.baseUrl("https://yourdomain.com/")
-```
-
-然后重新构建并重新安装 APK。
+如果尚未配置，应用会使用默认地址：`http://10.0.2.2:8000/`。
 
 ### 选项 1：自动构建（推荐）
 

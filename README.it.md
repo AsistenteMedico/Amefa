@@ -102,21 +102,14 @@ Contiene l'applicazione completa: codice, immagini e configurazione.
 
 ### ⚠️ CRITICO: Configura Indirizzo Backend
 
-L'app deve conoscere dove si trova il tuo backend. **Modifica prima della compilazione :**
+L'app ora include una schermata Settings, quindi non serve modificare il codice.
 
-**Per Backend Locale (192.168.1.100:8000) :**
-```
-Modifica : android_client/app/src/main/java/com/healthcare/android/MainActivity.kt
-Riga : .baseUrl("http://10.0.2.2:8000/")
-Cambia a : .baseUrl("http://192.168.1.100:8000/")
-```
+1. Apri AMEFA sul telefono.
+2. Tocca **Settings**.
+3. Configura host, porta, HTTPS e durata registrazione.
+4. Tocca **Save Settings**.
 
-**Per Backend Remoto (dominio HTTPS) :**
-```
-.baseUrl("https://tuodominio.com/")
-```
-
-Poi ricompila e reinstalla APK.
+Se non è ancora configurato nulla, l'app usa il default: `http://10.0.2.2:8000/`.
 
 ### Opzione 1: Build Automatica (Consigliata)
 
