@@ -28,16 +28,17 @@ All **private, secure, and locally networked**.
 ✅ **Flexible topology** - Local backend or remote backend
 ✅ **24/7 Available** - Always ready while backend is running  
 
-## Quick Installation - Just 2 Commands!
+## Quick Installation - Just 2 Steps!
 
-### On Windows
+### On Windows - Even Easier!
 
 **Step 1: Install everything** (only once)
-```powershell
-PowerShell -ExecutionPolicy Bypass -File setup.ps1
-```
 
-This automatically installs:
+Open the project folder and find:
+- File: `setup.bat`
+- Double-click to run
+
+Automatically installs:
 - ✅ Python 3.9+
 - ✅ Docker Desktop
 - ✅ Git Bash
@@ -46,9 +47,10 @@ This automatically installs:
 - ✅ Configuration file (.env)
 
 **Step 2: Start the system**
-```powershell
-PowerShell -ExecutionPolicy Bypass -File start.ps1
-```
+
+Find the file:
+- File: `start.bat`
+- Double-click to run
 
 Done! Backend is available at: `https://localhost`
 
@@ -68,28 +70,20 @@ Done! Backend is available at: `https://localhost`
 
 ## Daily Use Commands
 
-**Windows:**
-```powershell
-# View live logs
-PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
-
-# Stop the system
-PowerShell -ExecutionPolicy Bypass -File start.ps1 down
-
-# Restart the system
-PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
-```
+**Windows (double-click the files or use terminal):**
+- `start.bat` - Start the backend
+- Or from terminal:
+  ```
+  start.bat down    - Stop the system
+  start.bat restart - Restart the system
+  start.bat logs    - View live logs
+  ```
 
 **Linux/macOS:**
 ```bash
-# View live logs
-bash start.sh logs
-
-# Stop the system
-bash start.sh down
-
-# Restart the system
-bash start.sh restart
+bash start.sh logs    # View live logs
+bash start.sh down    # Stop the system
+bash start.sh restart # Restart the system
 ```
 
 Simply **double-click** any of these.
@@ -266,7 +260,7 @@ In emergencies, call ambulance: **911 or your local emergency number.**
 
 ## Get Help
 
-1. Read the logs: `view_logs.bat`
+1. Read the logs: `start.bat logs`
 2. Check documentation: `docs/` folder
 3. Open an "Issue" on GitHub describing your problem
 4. Contact your institution's technical team

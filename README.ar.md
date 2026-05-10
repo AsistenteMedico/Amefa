@@ -47,7 +47,7 @@ AMEFA هو نظام استشارة طبية ذكي يتكون من:
    - انتظر حتى ينتهي
 
 4. **ابدأ النظام**
-   - انقر نقرًا مزدوجًا على `run_backend.bat`
+   - انقر نقرًا مزدوجًا على `start.bat`
    - انتظر 1-2 دقيقة
 
 5. **التحقق من أنه يعمل**
@@ -65,7 +65,7 @@ cd AMEFA
 bash scripts/setup.sh
 
 # تشغيل
-bash scripts/run_backend.sh
+bash start.sh
 ```
 
 ## أدوات الاستخدام اليومي
@@ -74,10 +74,10 @@ bash scripts/run_backend.sh
 
 | الملف | الوظيفة |
 |------|---------|
-| `run_backend.bat` | ابدأ النظام |
+| `start.bat` | ابدأ النظام |
 | `stop_backend.bat` | أوقف النظام |
 | `restart_backend.bat` | أعد التشغيل إذا حدث خطأ |
-| `view_logs.bat` | شاهد ما يحدث |
+| `start.bat logs` | شاهد ما يحدث |
 
 ما عليك سوى **النقر نقرًا مزدوجًا** على ما تحتاجه.
 
@@ -174,16 +174,17 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 
 **ملاحظة:** قد يحذرك هاتفك من مصادر غير معروفة.
 انتقل إلى الإعدادات > الأمان وقم بتفعيل "التطبيقات غير المعروفة".
-## التثبيت السريع - أمرين فقط!
+## التثبيت السريع - خطوتان فقط!
 
-### على ويندوز
+### على ويندوز - أبسط بكثير!
 
 **الخطوة 1: تثبيت كل شيء** (مرة واحدة فقط)
-```powershell
-PowerShell -ExecutionPolicy Bypass -File setup.ps1
-```
 
-هذا يثبت تلقائيًا:
+افتح مجلد المشروع وابحث عن:
+- الملف: `setup.bat`
+- انقر نقرا مزدوجا
+
+يثبت البرنامج آليا:
 - ✅ Python 3.9+
 - ✅ Docker Desktop
 - ✅ Git Bash
@@ -192,9 +193,10 @@ PowerShell -ExecutionPolicy Bypass -File setup.ps1
 - ✅ ملف التكوين (.env)
 
 **الخطوة 2: بدء النظام**
-```powershell
-PowerShell -ExecutionPolicy Bypass -File start.ps1
-```
+
+ابحث عن الملف:
+- الملف: `start.bat`
+- انقر نقرا مزدوجا
 
 تم! الخادم الخلفي متاح على: `https://localhost`
 
@@ -214,28 +216,20 @@ bash start.sh
 
 ## أوامر الاستخدام اليومي
 
-**ويندوز:**
-```powershell
-# عرض السجلات الحية
-PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
-
-# إيقاف النظام
-PowerShell -ExecutionPolicy Bypass -File start.ps1 down
-
-# إعادة تشغيل النظام
-PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
-```
+**ويندوز (نقر نقرا مزدوجا أو الطرفية):**
+- `start.bat` - بدء الخادم
+- أو من الطرفية:
+   ```
+   start.bat down    - إيقاف النظام
+   start.bat restart - إعادة تشغيل النظام
+   start.bat logs    - عرض السجلات المباشرة
+   ```
 
 **Linux/macOS:**
 ```bash
-# عرض السجلات الحية
-bash start.sh logs
-
-# إيقاف النظام
-bash start.sh down
-
-# إعادة تشغيل النظام
-bash start.sh restart
+bash start.sh logs    # عرض السجلات المباشرة
+bash start.sh down    # إيقاف النظام
+bash start.sh restart # إعادة تشغيل النظام
 ```
 ### استخدام التطبيق
 
@@ -308,7 +302,7 @@ curl -k https://localhost/health
 | المشكلة | الحل |
 |--------|------|
 | "المنافذ 80/443 قيد الاستخدام" | برنامج آخر يستخدمها. أغلق Docker أو IIS |
-| "لا يمكن الاتصال بالواجهة الخلفية" | تحقق من أن الواجهة الخلفية تعمل (`run_backend.bat`) |
+| "لا يمكن الاتصال بالواجهة الخلفية" | تحقق من أن الواجهة الخلفية تعمل (`start.bat`) |
 | "لا صوت من مكبر الصوت" | تحقق من اتصالات MAX98357A |
 | "التشغيل الأول بطيء" | طبيعي - تنزيل مكونات الذكاء الاصطناعي (5-10 دقائق) |
 
@@ -320,7 +314,7 @@ curl -k https://localhost/health
 
 ## احصل على المساعدة
 
-1. اقرأ السجلات: `view_logs.bat`
+1. اقرأ السجلات: `start.bat logs`
 2. تحقق من الوثائق: مجلد `docs/`
 3. افتح "Issue" على GitHub واصف مشكلتك
 4. اتصل بفريق الدعم التقني في مؤسستك
@@ -333,9 +327,15 @@ AMEFA برنامج مفتوح المصدر تحت ترخيص MIT.
 ## الخطوة التالية
 
 الآن قم بتشغيل:
+```text
+setup.bat   # Windows، مرة واحدة فقط
+start.bat   # Windows، بدء الخادم الخلفي
+```
+
+أو على Linux/macOS:
 ```bash
-scripts/run_backend.bat    # Windows
-scripts/run_backend.sh     # Linux/macOS
+bash setup.sh
+bash start.sh
 ```
 
 وافتح في متصفحك: **https://localhost/health**

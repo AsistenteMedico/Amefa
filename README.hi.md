@@ -47,7 +47,7 @@ AMEFA एक स्मार्ट चिकित्सा परामर्�
    - समाप्ति तक प्रतीक्षा करें
 
 4. **सिस्टम शुरू करें**
-   - `run_backend.bat` पर डबल-क्लिक करें
+   - `start.bat` पर डबल-क्लिक करें
    - 1-2 मिनट प्रतीक्षा करें
 
 5. **सत्यापित करें कि यह काम करता है**
@@ -65,7 +65,7 @@ cd AMEFA
 bash scripts/setup.sh
 
 # चलाएं
-bash scripts/run_backend.sh
+bash scripts/start.sh
 ```
 
 ## दैनिक उपयोग उपकरण
@@ -74,10 +74,10 @@ bash scripts/run_backend.sh
 
 | फाइल | कार्य |
 |------|------|
-| `run_backend.bat` | सिस्टम शुरू करें |
+| `start.bat` | सिस्टम शुरू करें |
 | `stop_backend.bat` | सिस्टम बंद करें |
 | `restart_backend.bat` | यदि कुछ विफल हो तो पुनः आरंभ करें |
-| `view_logs.bat` | देखें कि क्या हो रहा है |
+| `start.bat logs` | देखें कि क्या हो रहा है |
 
 बस **डबल-क्लिक** करें जिसकी आपको आवश्यकता है।
 
@@ -173,16 +173,17 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 
 **नोट:** आपका फोन अज्ञात स्रोतों के बारे में चेतावनी दे सकता है।
 सेटिंग्स > सुरक्षा पर जाएं और "अज्ञात ऐप्स" को सक्षम करें।
-## त्वरित स्थापना - सिर्फ 2 आदेश!
+## त्वरित स्थापना - केवल 2 कदम!
 
-### विंडोज पर
+### विंडोज पर - और भी आसान!
 
 **चरण 1: सब कुछ स्थापित करें** (केवल एक बार)
-```powershell
-PowerShell -ExecutionPolicy Bypass -File setup.ps1
-```
 
-यह स्वचालित रूप से स्थापित करता है:
+परियोजना फ़ोल्डर खोलें और खोजें:
+- फ़ाइल: `setup.bat`
+- डबल क्लिक करें
+
+स्वचालित रूप से स्थापित करता है:
 - ✅ Python 3.9+
 - ✅ Docker Desktop
 - ✅ Git Bash
@@ -191,9 +192,10 @@ PowerShell -ExecutionPolicy Bypass -File setup.ps1
 - ✅ कॉन्फ़िगरेशन फ़ाइल (.env)
 
 **चरण 2: सिस्टम शुरू करें**
-```powershell
-PowerShell -ExecutionPolicy Bypass -File start.ps1
-```
+
+फ़ाइल खोजें:
+- फ़ाइल: `start.bat`
+- डबल क्लिक करें
 
 हो गया! बैकएंड उपलब्ध है: `https://localhost`
 
@@ -213,28 +215,20 @@ bash start.sh
 
 ## दैनिक उपयोग आदेश
 
-**विंडोज:**
-```powershell
-# लाइव लॉग देखें
-PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
-
-# सिस्टम बंद करें
-PowerShell -ExecutionPolicy Bypass -File start.ps1 down
-
-# सिस्टम पुनः शुरू करें
-PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
-```
+**विंडोज (डबल क्लिक या टर्मिनल):**
+- `start.bat` - बैकएंड शुरू करें
+- या टर्मिनल से:
+   ```
+   start.bat down    - सिस्टम बंद करें
+   start.bat restart - सिस्टम पुनः शुरू करें
+   start.bat logs    - लाइव लॉग देखें
+   ```
 
 **Linux/macOS:**
 ```bash
-# लाइव लॉग देखें
-bash start.sh logs
-
-# सिस्टम बंद करें
-bash start.sh down
-
-# सिस्टम पुनः शुरू करें
-bash start.sh restart
+bash start.sh logs    # लाइव लॉग देखें
+bash start.sh down    # सिस्टम बंद करें
+bash start.sh restart # सिस्टम पुनः शुरू करें
 ```
 ### ऐप का उपयोग करें
 
@@ -307,7 +301,7 @@ curl -k https://localhost/health
 | समस्या | समाधान |
 |--------|--------|
 | "पोर्ट 80/443 उपयोग में है" | कोई अन्य प्रोग्राम इसका उपयोग कर रहा है। Docker या IIS बंद करें |
-| "बैकएंड से कनेक्ट नहीं कर सकते" | सत्यापित करें कि बैकएंड चल रहा है (`run_backend.bat`) |
+| "बैकएंड से कनेक्ट नहीं कर सकते" | सत्यापित करें कि बैकएंड चल रहा है (`start.bat`) |
 | "स्पीकर से कोई आवाज नहीं" | MAX98357A कनेक्शन जांचें |
 | "पहली रन धीमी है" | सामान्य - AI घटकों को डाउनलोड कर रहा है (5-10 मिनट) |
 
@@ -319,7 +313,7 @@ curl -k https://localhost/health
 
 ## सहायता प्राप्त करें
 
-1. लॉग पढ़ें: `view_logs.bat`
+1. लॉग पढ़ें: `start.bat logs`
 2. डॉक्यूमेंटेशन देखें: `docs/` फोल्डर
 3. GitHub पर "Issue" खोलें और अपनी समस्या का वर्णन करें
 4. अपने संस्थान की तकनीकी टीम से संपर्क करें
@@ -333,8 +327,10 @@ AMEFA MIT लाइसेंस के तहत ओपन-सोर्स स�
 
 अब चलाएं:
 ```bash
-scripts/run_backend.bat    # Windows
-scripts/run_backend.sh     # Linux/macOS
+setup.bat   # Windows, केवल एक बार
+start.bat   # Windows, बैकएंड शुरू करें
+bash setup.sh
+bash start.sh
 ```
 
 और अपने ब्राउज़र में खोलें: **https://localhost/health**

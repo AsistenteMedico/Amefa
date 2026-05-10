@@ -47,7 +47,7 @@ AMEFA 是一个智能医疗咨询系统，由以下部分组成：
    - 等待完成
 
 4. **启动系统**
-   - 双击 `run_backend.bat`
+   - 双击 `start.bat`
    - 等待 1-2 分钟
 
 5. **验证是否工作**
@@ -65,7 +65,7 @@ cd AMEFA
 bash scripts/setup.sh
 
 # 运行
-bash scripts/run_backend.sh
+bash start.sh
 ```
 
 ## 日常使用工具
@@ -74,10 +74,10 @@ bash scripts/run_backend.sh
 
 | 文件 | 功能 |
 |------|------|
-| `run_backend.bat` | 启动系统 |
+| `start.bat` | 启动系统 |
 | `stop_backend.bat` | 停止系统 |
 | `restart_backend.bat` | 重启（如有故障） |
-| `view_logs.bat` | 查看发生的情况 |
+| `start.bat logs` | 查看发生的情况 |
 
 只需**双击**您需要的。
 
@@ -174,16 +174,17 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 
 **注意：** 您的手机可能会警告未知来源。
 转到设置 > 安全并启用"未知应用程序"。
-## 快速安装 - 仅需 2 个命令!
+## 快速安装 - 仅需 2 个步骤!
 
-### 在 Windows 上
+### 在 Windows 上 - 更简单!
 
 **第 1 步：安装所有内容**（仅一次）
-```powershell
-PowerShell -ExecutionPolicy Bypass -File setup.ps1
-```
 
-这会自动安装：
+打开项目文件夹并找到:
+- 文件: `setup.bat`
+- 双击执行
+
+自动安装:
 - ✅ Python 3.9+
 - ✅ Docker Desktop
 - ✅ Git Bash
@@ -192,9 +193,10 @@ PowerShell -ExecutionPolicy Bypass -File setup.ps1
 - ✅ 配置文件 (.env)
 
 **第 2 步：启动系统**
-```powershell
-PowerShell -ExecutionPolicy Bypass -File start.ps1
-```
+
+找到文件:
+- 文件: `start.bat`
+- 双击执行
 
 完成！后端可在以下地址访问：`https://localhost`
 
@@ -214,28 +216,20 @@ bash start.sh
 
 ## 日常使用命令
 
-**Windows：**
-```powershell
-# 实时查看日志
-PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
+**Windows（双击或终端）:**
+- `start.bat` - 启动后端
+- 或从终端:
+   ```
+   start.bat down    - 停止系统
+   start.bat restart - 重启系统
+   start.bat logs    - 实时查看日志
+   ```
 
-# 停止系统
-PowerShell -ExecutionPolicy Bypass -File start.ps1 down
-
-# 重启系统
-PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
-```
-
-**Linux/macOS：**
+**Linux/macOS:**
 ```bash
-# 实时查看日志
-bash start.sh logs
-
-# 停止系统
-bash start.sh down
-
-# 重启系统
-bash start.sh restart
+bash start.sh logs    # 实时查看日志
+bash start.sh down    # 停止系统
+bash start.sh restart # 重启系统
 ```
 ### 使用应用
 
@@ -308,7 +302,7 @@ curl -k https://localhost/health
 | 问题 | 解决方案 |
 |------|---------|
 | "端口 80/443 被占用" | 另一个程序在使用。关闭 Docker 或 IIS |
-| "无法连接到后端" | 检查后端是否正在运行（`run_backend.bat`） |
+| "无法连接到后端" | 检查后端是否正在运行（`start.bat`） |
 | "扬声器无声音" | 检查 MAX98357A 连接 |
 | "首次运行缓慢" | 正常 - 下载 AI 组件（5-10 分钟） |
 
@@ -320,7 +314,7 @@ curl -k https://localhost/health
 
 ## 获得帮助
 
-1. 查看日志：`view_logs.bat`
+1. 查看日志：`start.bat logs`
 2. 查看文档：`docs/` 文件夹
 3. 在 GitHub 上打开"Issue"描述您的问题
 4. 联系您所在机构的技术团队
@@ -333,9 +327,15 @@ AMEFA 是 MIT 许可证下的开源软件。
 ## 下一步
 
 现在运行：
+```text
+setup.bat   # Windows，只需一次
+start.bat   # Windows，启动后端
+```
+
+或者在 Linux/macOS 上：
 ```bash
-scripts/run_backend.bat    # Windows
-scripts/run_backend.sh     # Linux/macOS
+bash setup.sh
+bash start.sh
 ```
 
 并在浏览器中打开：**https://localhost/health**

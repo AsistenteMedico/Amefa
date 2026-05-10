@@ -47,7 +47,7 @@ Tutto **privato, sicuro e in rete locale**.
    - Aspetta che finisca
 
 4. **Avvia il sistema**
-   - Fai doppio clic su `run_backend.bat`
+   - Fai doppio clic su `start.bat`
    - Aspetta 1-2 minuti
 
 5. **Verifica che funzioni**
@@ -65,7 +65,7 @@ cd AMEFA
 bash scripts/setup.sh
 
 # Avvia
-bash scripts/run_backend.sh
+bash scripts/start.sh
 ```
 
 ## Strumenti di Uso Quotidiano
@@ -74,10 +74,10 @@ bash scripts/run_backend.sh
 
 | File | Funzione |
 |------|----------|
-| `run_backend.bat` | Avvia il sistema |
+| `start.bat` | Avvia il sistema |
 | `stop_backend.bat` | Ferma il sistema |
 | `restart_backend.bat` | Riavvia se qualcosa fallisce |
-| `view_logs.bat` | Vedi cosa succede |
+| `start.bat logs` | Vedi cosa succede |
 
 Semplicemente **fai doppio clic** su quelli di cui hai bisogno.
 
@@ -174,16 +174,17 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 **Nota:** Il tuo telefono potrebbe avvertire su fonti sconosciute.
 Vai a Impostazioni > Sicurezza e abilita "App sconosciute".
 
-## Installazione Rapida - Solo 2 Comandi!
+## Installazione Rapida - Solo 2 Passaggi!
 
-### Su Windows
+### Su Windows - Ancora Più Facile!
 
 **Passaggio 1: Installare tutto** (solo una volta)
-```powershell
-PowerShell -ExecutionPolicy Bypass -File setup.ps1
-```
 
-Questo installa automaticamente:
+Apri la cartella del progetto e trova:
+- File: `setup.bat`
+- Doppio clic per eseguire
+
+Installa automaticamente:
 - ✅ Python 3.9+
 - ✅ Docker Desktop
 - ✅ Git Bash
@@ -192,9 +193,10 @@ Questo installa automaticamente:
 - ✅ File di configurazione (.env)
 
 **Passaggio 2: Avviare il sistema**
-```powershell
-PowerShell -ExecutionPolicy Bypass -File start.ps1
-```
+
+Trova il file:
+- File: `start.bat`
+- Doppio clic per eseguire
 
 Fatto! Backend disponibile a: `https://localhost`
 
@@ -214,28 +216,20 @@ Fatto! Backend disponibile a: `https://localhost`
 
 ## Comandi di Uso Quotidiano
 
-**Windows:**
-```powershell
-# Visualizza log in tempo reale
-PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
-
-# Arresta il sistema
-PowerShell -ExecutionPolicy Bypass -File start.ps1 down
-
-# Riavvia il sistema
-PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
-```
+**Windows (doppio clic o terminale):**
+- `start.bat` - Avvia il backend
+- Oppure da terminale:
+   ```
+   start.bat down    - Arresta il sistema
+   start.bat restart - Riavvia il sistema
+   start.bat logs    - Visualizza log in tempo reale
+   ```
 
 **Linux/macOS:**
 ```bash
-# Visualizza log in tempo reale
-bash start.sh logs
-
-# Arresta il sistema
-bash start.sh down
-
-# Riavvia il sistema
-bash start.sh restart
+bash start.sh logs    # Visualizza log in tempo reale
+bash start.sh down    # Arresta il sistema
+bash start.sh restart # Riavvia il sistema
 ```
 
 ### Usare l'app
@@ -309,7 +303,7 @@ curl -k https://localhost/health
 | Problema | Soluzione |
 |----------|-----------|
 | "Porte 80/443 in uso" | Un altro programma le usa. Chiudi Docker o IIS |
-| "Impossibile connettersi al backend" | Verifica che il backend sia in esecuzione (`run_backend.bat`) |
+| "Impossibile connettersi al backend" | Verifica che il backend sia in esecuzione (`start.bat`) |
 | "Nessun suono dall'altoparlante" | Controlla le connessioni MAX98357A |
 | "Primo avvio lento" | Normale - scaricamento componenti IA (5-10 min) |
 
@@ -321,7 +315,7 @@ In caso di emergenza, chiama l'ambulanza: **118 o il tuo numero di emergenza loc
 
 ## Ottenere Aiuto
 
-1. Leggi i log: `view_logs.bat`
+1. Leggi i log: `start.bat logs`
 2. Controlla la documentazione: cartella `docs/`
 3. Apri un "Issue" su GitHub descrivendo il tuo problema
 4. Contatta il team tecnico della tua istituzione
@@ -334,9 +328,15 @@ Puoi usarlo, modificarlo e distribuirlo liberamente.
 ## Passo Successivo
 
 Ora esegui:
+```text
+setup.bat   # Windows, una sola volta
+start.bat   # Windows, avvia il backend
+```
+
+Oppure su Linux/macOS:
 ```bash
-scripts/run_backend.bat    # Windows
-scripts/run_backend.sh     # Linux/macOS
+bash setup.sh
+bash start.sh
 ```
 
 E apri nel tuo browser: **https://localhost/health**

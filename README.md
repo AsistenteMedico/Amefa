@@ -14,7 +14,7 @@ It supports both deployment topologies:
 
 **Windows:**
 ```powershell
-PowerShell -ExecutionPolicy Bypass -File setup.ps1
+setup.bat
 ```
 
 **Linux/macOS:**
@@ -34,7 +34,7 @@ This automatically installs:
 
 **Windows:**
 ```powershell
-PowerShell -ExecutionPolicy Bypass -File start.ps1
+start.bat
 ```
 
 **Linux/macOS:**
@@ -52,7 +52,7 @@ That's it! The backend will be available at:
 View logs:
 ```powershell
 # Windows
-PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
+start.bat logs
 # Linux/macOS
 bash start.sh logs
 ```
@@ -60,7 +60,7 @@ bash start.sh logs
 Stop backend:
 ```powershell
 # Windows
-PowerShell -ExecutionPolicy Bypass -File start.ps1 down
+start.bat down
 # Linux/macOS
 bash start.sh down
 ```

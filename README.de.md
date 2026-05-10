@@ -47,7 +47,7 @@ Alles **privat, sicher und lokal vernetzt**.
    - Warten Sie bis zum Ende
 
 4. **System starten**
-   - Doppelklicken Sie auf `run_backend.bat`
+   - Doppelklicken Sie auf `start.bat`
    - Warten Sie 1-2 Minuten
 
 5. **Überprüfen, ob es funktioniert**
@@ -65,7 +65,7 @@ cd AMEFA
 bash scripts/setup.sh
 
 # Ausführen
-bash scripts/run_backend.sh
+bash scripts/start.sh
 ```
 
 ## Tägliche Verwendungswerkzeuge
@@ -74,10 +74,10 @@ bash scripts/run_backend.sh
 
 | Datei | Funktion |
 |-------|----------|
-| `run_backend.bat` | System starten |
+| `start.bat` | System starten |
 | `stop_backend.bat` | System stoppen |
 | `restart_backend.bat` | Neustart bei Fehlern |
-| `view_logs.bat` | Sehen Sie was passiert |
+| `start.bat logs` | Sehen Sie was passiert |
 
 Einfach **doppelklicken** auf die, die Sie benötigen.
 
@@ -174,16 +174,17 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 **Hinweis:** Ihr Telefon kann vor unbekannten Quellen warnen.
 Gehen Sie zu Einstellungen > Sicherheit und aktivieren Sie "Unbekannte Apps".
 
-## Schnelle Installation - Nur 2 Befehle!
+## Schnelle Installation - Nur 2 Schritte!
 
-### Unter Windows
+### Unter Windows - Noch einfacher!
 
 **Schritt 1: Alles installieren** (nur einmal)
-```powershell
-PowerShell -ExecutionPolicy Bypass -File setup.ps1
-```
 
-Dies installiert automatisch:
+Öffnen Sie den Projektordner und finden Sie:
+- Datei: `setup.bat`
+- Doppelklick zum Ausführen
+
+Installiert automatisch:
 - ✅ Python 3.9+
 - ✅ Docker Desktop
 - ✅ Git Bash
@@ -192,9 +193,10 @@ Dies installiert automatisch:
 - ✅ Konfigurationsdatei (.env)
 
 **Schritt 2: System starten**
-```powershell
-PowerShell -ExecutionPolicy Bypass -File start.ps1
-```
+
+Finden Sie die Datei:
+- Datei: `start.bat`
+- Doppelklick zum Ausführen
 
 Fertig! Backend verfügbar unter: `https://localhost`
 
@@ -214,28 +216,20 @@ Fertig! Backend verfügbar unter: `https://localhost`
 
 ## Tägliche Befehle
 
-**Windows:**
-```powershell
-# Live-Logs anzeigen
-PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
-
-# System stoppen
-PowerShell -ExecutionPolicy Bypass -File start.ps1 down
-
-# System neu starten
-PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
-```
+**Windows (Doppelklick oder Terminal):**
+- `start.bat` - Backend starten
+- Oder im Terminal:
+   ```
+   start.bat down    - System stoppen
+   start.bat restart - System neu starten
+   start.bat logs    - Live-Logs anzeigen
+   ```
 
 **Linux/macOS:**
 ```bash
-# Live-Logs anzeigen
-bash start.sh logs
-
-# System stoppen
-bash start.sh down
-
-# System neu starten
-bash start.sh restart
+bash start.sh logs    # Live-Logs anzeigen
+bash start.sh down    # System stoppen
+bash start.sh restart # System neu starten
 ```
 
 ### App verwenden
@@ -309,7 +303,7 @@ curl -k https://localhost/health
 | Problem | Lösung |
 |---------|--------|
 | "Ports 80/443 in Gebrauch" | Ein anderes Programm nutzt sie. Schließen Sie Docker oder IIS |
-| "Kann sich nicht mit Backend verbinden" | Überprüfen Sie, dass Backend läuft (`run_backend.bat`) |
+| "Kann sich nicht mit Backend verbinden" | Überprüfen Sie, dass Backend läuft (`start.bat`) |
 | "Kein Sound vom Lautsprecher" | Überprüfen Sie MAX98357A-Verbindungen |
 | "Erste Ausführung langsam" | Normal - Herunterladen von KI-Komponenten (5-10 Min) |
 
@@ -321,7 +315,7 @@ Im Notfall Ambulanz rufen: **112 oder Ihre lokale Notfallnummer.**
 
 ## Hilfe erhalten
 
-1. Lesen Sie die Protokolle: `view_logs.bat`
+1. Lesen Sie die Protokolle: `start.bat logs`
 2. Überprüfen Sie die Dokumentation: `docs/`-Ordner
 3. Öffnen Sie ein "Issue" auf GitHub, um Ihr Problem zu beschreiben
 4. Kontaktieren Sie das technische Team Ihrer Institution
@@ -334,9 +328,15 @@ Sie können es frei verwenden, ändern und verteilen.
 ## Nächster Schritt
 
 Führen Sie nun aus:
+```text
+setup.bat   # Windows, nur einmal
+start.bat   # Windows, Backend starten
+```
+
+Oder unter Linux/macOS:
 ```bash
-scripts/run_backend.bat    # Windows
-scripts/run_backend.sh     # Linux/macOS
+bash setup.sh
+bash start.sh
 ```
 
 Und öffnen Sie in Ihrem Browser: **https://localhost/health**

@@ -47,7 +47,7 @@ Tout **privé, sécurisé et en réseau local**.
    - Attendez la fin
 
 4. **Démarrer le système**
-   - Double-cliquez `run_backend.bat`
+   - Double-cliquez `start.bat`
    - Attendez 1-2 minutes
 
 5. **Vérifier que ça marche**
@@ -65,7 +65,7 @@ cd AMEFA
 bash scripts/setup.sh
 
 # Lancer
-bash scripts/run_backend.sh
+bash scripts/start.sh
 ```
 
 ## Outils d'Utilisation Quotidienne
@@ -74,10 +74,10 @@ bash scripts/run_backend.sh
 
 | Fichier | Fonction |
 |---------|----------|
-| `run_backend.bat` | Démarrer le système |
+| `start.bat` | Démarrer le système |
 | `stop_backend.bat` | Arrêter le système |
 | `restart_backend.bat` | Redémarrer si problème |
-| `view_logs.bat` | Voir ce qui se passe |
+| `start.bat logs` | Voir ce qui se passe |
 
 Simplement **double-cliquez** sur ceux dont vous avez besoin.
 
@@ -175,16 +175,17 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 **Remarque :** Votre téléphone peut avertir sur les sources inconnues.
 Allez à Paramètres > Sécurité et activez "Applications inconnues".
 
-## Installation Rapide - Seulement 2 Commandes!
+## Installation Rapide - Seulement 2 Étapes!
 
-### Sous Windows
+### Sous Windows - Encore Plus Simple!
 
 **Étape 1: Tout installer** (une seule fois)
-```powershell
-PowerShell -ExecutionPolicy Bypass -File setup.ps1
-```
 
-Ceci installe automatiquement:
+Ouvrez le dossier du projet et trouvez:
+- Fichier: `setup.bat`
+- Double-clic pour exécuter
+
+Installe automatiquement:
 - ✅ Python 3.9+
 - ✅ Docker Desktop
 - ✅ Git Bash
@@ -193,9 +194,10 @@ Ceci installe automatiquement:
 - ✅ Fichier de configuration (.env)
 
 **Étape 2: Démarrer le système**
-```powershell
-PowerShell -ExecutionPolicy Bypass -File start.ps1
-```
+
+Trouvez le fichier:
+- Fichier: `start.bat`
+- Double-clic pour exécuter
 
 Voilà! Backend disponible à: `https://localhost`
 
@@ -215,28 +217,20 @@ Voilà! Backend disponible à: `https://localhost`
 
 ## Commandes d'Utilisation Quotidienne
 
-**Windows:**
-```powershell
-# Afficher les logs en direct
-PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
-
-# Arrêter le système
-PowerShell -ExecutionPolicy Bypass -File start.ps1 down
-
-# Redémarrer le système
-PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
-```
+**Windows (double-clic ou terminal):**
+- `start.bat` - Démarrer le backend
+- Ou depuis terminal:
+   ```
+   start.bat down    - Arrêter le système
+   start.bat restart - Redémarrer le système
+   start.bat logs    - Afficher les logs en direct
+   ```
 
 **Linux/macOS:**
 ```bash
-# Afficher les logs en direct
-bash start.sh logs
-
-# Arrêter le système
-bash start.sh down
-
-# Redémarrer le système
-bash start.sh restart
+bash start.sh logs    # Afficher les logs en direct
+bash start.sh down    # Arrêter le système
+bash start.sh restart # Redémarrer le système
 ```
 
 ### Utiliser l'application
@@ -308,7 +302,7 @@ curl -k https://localhost/health
 | Problème | Solution |
 |----------|----------|
 | "Ports 80/443 utilisés" | Un autre programme les utilise. Fermez Docker ou IIS |
-| "Impossible de se connecter au backend" | Vérifiez que le backend tourne (`run_backend.bat`) |
+| "Impossible de se connecter au backend" | Vérifiez que le backend tourne (`start.bat`) |
 | "Pas de son du haut-parleur" | Vérifiez les connexions MAX98357A |
 | "Première exécution lente" | Normal - téléchargement des composants IA (5-10 min) |
 
@@ -320,7 +314,7 @@ En cas d'urgence, appelez l'ambulance : **15 ou votre numéro d'urgence local.**
 
 ## Obtenir de l'Aide
 
-1. Lisez les journaux : `view_logs.bat`
+1. Lisez les journaux : `start.bat logs`
 2. Consultez la documentation : dossier `docs/`
 3. Ouvrez un "Issue" sur GitHub en décrivant votre problème
 4. Contactez l'équipe technique de votre institution
@@ -333,9 +327,15 @@ Vous pouvez l'utiliser, le modifier et le distribuer librement.
 ## Prochaine Étape
 
 Maintenant, lancez :
+```text
+setup.bat   # Windows, une seule fois
+start.bat   # Windows, démarrer le backend
+```
+
+Ou sous Linux/macOS :
 ```bash
-scripts/run_backend.bat    # Windows
-scripts/run_backend.sh     # Linux/macOS
+bash setup.sh
+bash start.sh
 ```
 
 Et ouvrez dans votre navigateur : **https://localhost/health**

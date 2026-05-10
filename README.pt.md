@@ -47,7 +47,7 @@ Tudo **privado, seguro e em rede local**.
    - Aguarde até o final
 
 4. **Inicie o sistema**
-   - Clique duplo em `run_backend.bat`
+   - Clique duplo em `start.bat`
    - Aguarde 1-2 minutos
 
 5. **Verifique se funciona**
@@ -65,7 +65,7 @@ cd AMEFA
 bash scripts/setup.sh
 
 # Execute
-bash scripts/run_backend.sh
+bash start.sh
 ```
 
 ## Ferramentas de Uso Diário
@@ -74,10 +74,10 @@ bash scripts/run_backend.sh
 
 | Arquivo | Função |
 |---------|--------|
-| `run_backend.bat` | Inicie o sistema |
+| `start.bat` | Inicie o sistema |
 | `stop_backend.bat` | Interrompa o sistema |
 | `restart_backend.bat` | Reinicie se algo falhar |
-| `view_logs.bat` | Veja o que está acontecendo |
+| `start.bat logs` | Veja o que está acontecendo |
 
 Simplesmente **clique duplo** nos que você precisa.
 
@@ -175,16 +175,17 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 **Nota:** Seu telefone pode avisar sobre fontes desconhecidas.
 Vá para Configurações > Segurança e ative "Apps desconhecidos".
 
-## Instalação Rápida - Apenas 2 Comandos!
+## Instalação Rápida - Apenas 2 Passos!
 
-### No Windows
+### No Windows - Ainda Mais Fácil!
 
 **Passo 1: Instalar tudo** (apenas uma vez)
-```powershell
-PowerShell -ExecutionPolicy Bypass -File setup.ps1
-```
 
-Isso instala automaticamente:
+Abra a pasta do projeto e encontre:
+- Arquivo: `setup.bat`
+- Duplo clique para executar
+
+Instala automaticamente:
 - ✅ Python 3.9+
 - ✅ Docker Desktop
 - ✅ Git Bash
@@ -193,9 +194,10 @@ Isso instala automaticamente:
 - ✅ Arquivo de configuração (.env)
 
 **Passo 2: Iniciar o sistema**
-```powershell
-PowerShell -ExecutionPolicy Bypass -File start.ps1
-```
+
+Encontre o arquivo:
+- Arquivo: `start.bat`
+- Duplo clique para executar
 
 Proto! Backend disponível em: `https://localhost`
 
@@ -215,28 +217,20 @@ Proto! Backend disponível em: `https://localhost`
 
 ## Comandos de Uso Diário
 
-**Windows:**
-```powershell
-# Ver logs em tempo real
-PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
-
-# Parar o sistema
-PowerShell -ExecutionPolicy Bypass -File start.ps1 down
-
-# Reiniciar o sistema
-PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
-```
+**Windows (duplo clique ou terminal):**
+- `start.bat` - Inicia o backend
+- Ou do terminal:
+   ```
+   start.bat down    - Para o sistema
+   start.bat restart - Reinicia o sistema
+   start.bat logs    - Exibe logs em tempo real
+   ```
 
 **Linux/macOS:**
 ```bash
-# Ver logs em tempo real
-bash start.sh logs
-
-# Parar o sistema
-bash start.sh down
-
-# Reiniciar o sistema
-bash start.sh restart
+bash start.sh logs    # Exibe logs em tempo real
+bash start.sh down    # Para o sistema
+bash start.sh restart # Reinicia o sistema
 ```
 
 ### Usar o aplicativo
@@ -308,7 +302,7 @@ curl -k https://localhost/health
 | Problema | Solução |
 |----------|---------|
 | "Portas 80/443 em uso" | Outro programa as usa. Feche Docker ou IIS |
-| "Não consegue conectar ao backend" | Verifique se o backend está rodando (`run_backend.bat`) |
+| "Não consegue conectar ao backend" | Verifique se o backend está rodando (`start.bat`) |
 | "Sem som do alto-falante" | Verifique as conexões MAX98357A |
 | "Primeira execução lenta" | Normal - baixando componentes de IA (5-10 min) |
 
@@ -320,7 +314,7 @@ Em emergências, chame a ambulância: **192 ou seu número de emergência local.
 
 ## Obter Ajuda
 
-1. Leia os logs: `view_logs.bat`
+1. Leia os logs: `start.bat logs`
 2. Verifique a documentação: pasta `docs/`
 3. Abra uma "Issue" no GitHub descrevendo seu problema
 4. Contacte a equipe técnica da sua instituição
@@ -333,9 +327,15 @@ Você pode usá-lo, modificá-lo e distribuí-lo livremente.
 ## Próximo Passo
 
 Agora execute:
+```text
+setup.bat   # Windows, apenas uma vez
+start.bat   # Windows, iniciar o backend
+```
+
+Ou no Linux/macOS:
 ```bash
-scripts/run_backend.bat    # Windows
-scripts/run_backend.sh     # Linux/macOS
+bash setup.sh
+bash start.sh
 ```
 
 E abra no seu navegador: **https://localhost/health**

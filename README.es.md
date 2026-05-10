@@ -28,16 +28,17 @@ Y obtienes información médica inmediata **de forma privada y segura**.
 ✅ **Topología flexible** - Backend local o backend remoto
 ✅ **Disponible 24/7** - Funciona siempre mientras el backend esté activo  
 
-## Instalación Rápida - Solo 2 Comandos!
+## Instalación Rápida - Solo 2 Pasos!
 
-### En Windows
+### En Windows - ¡Más fácil!
 
 **Paso 1: Instalar todo** (solo una vez)
-```powershell
-PowerShell -ExecutionPolicy Bypass -File setup.ps1
-```
 
-Esto instala automáticamente:
+Abre la carpeta del proyecto y busca:
+- Archivo: `setup.bat`
+- Doble clic para ejecutar
+
+Automáticamente instala:
 - ✅ Python 3.9+
 - ✅ Docker Desktop
 - ✅ Git Bash
@@ -46,9 +47,10 @@ Esto instala automáticamente:
 - ✅ Archivo de configuración (.env)
 
 **Paso 2: Arrancar el sistema**
-```powershell
-PowerShell -ExecutionPolicy Bypass -File start.ps1
-```
+
+Busca el archivo:
+- Archivo: `start.bat`
+- Doble clic para ejecutar
 
 Listo! El backend estará disponible en: `https://localhost`
 
@@ -68,31 +70,21 @@ Listo! El backend estará disponible en: `https://localhost`
 
 ## Comandos de Uso Diario
 
-**Windows:**
-```powershell
-# Ver logs en directo
-PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
-
-# Detener el sistema
-PowerShell -ExecutionPolicy Bypass -File start.ps1 down
-
-# Reiniciar el sistema
-PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
-```
+**Windows (doble clic o terminal):**
+- `start.bat` - Inicia el backend
+- O desde terminal:
+  ```
+  start.bat down    - Detiene el sistema
+  start.bat restart - Reinicia el sistema
+  start.bat logs    - Ve los logs en vivo
+  ```
 
 **Linux/macOS:**
 ```bash
-# Ver logs en directo
-bash start.sh logs
-
-# Detener el sistema
-bash start.sh down
-
-# Reiniciar el sistema
-bash start.sh restart
+bash start.sh logs    # Ver logs en directo
+bash start.sh down    # Detener el sistema
+bash start.sh restart # Reiniciar el sistema
 ```
-
-Simplemente abre con **doble clic** los que necesites.
 
 ## Instalar en Android (Opcional)
 
@@ -287,7 +279,7 @@ Ante emergencias, contacta a ambulancias: **911 o tu número local de emergencia
 
 ## Obtener Ayuda
 
-1. Lee los logs: `view_logs.bat`
+1. Lee los logs: `start.bat logs`
 2. Busca en la documentación: carpeta `docs/`
 3. Abre un "Issue" en GitHub describiendo tu problema
 4. Contacta al equipo técnico de tu institución
@@ -300,9 +292,15 @@ Puedes usarlo, modificarlo y distribuirlo libremente.
 ## Siguiente Paso
 
 Ahora ejecuta:
+```text
+setup.bat   # Windows, solo una vez
+start.bat   # Windows, iniciar backend
+```
+
+O en Linux/macOS:
 ```bash
-scripts/run_backend.bat    # Windows
-scripts/run_backend.sh     # Linux/macOS
+bash setup.sh
+bash start.sh
 ```
 
 Y abre en el navegador: **https://localhost/health**
