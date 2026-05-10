@@ -129,9 +129,19 @@ Default behavior: if no settings are saved yet, the app uses `http://10.0.2.2:80
 ### Build APK
 
 ```bash
-scripts\build_android_apk.bat    # Windows
+# Windows (recommended, double-click from repo root)
+instalar_android.bat
+
+# Windows (terminal)
+scripts\build_android_apk.bat
+
+# Linux/macOS
 scripts/build_android_apk.sh     # Linux/macOS
 ```
+
+For non-technical Windows users, `instalar_android.bat` is the easiest path.
+It compiles the app and copies the APK to `releases/android/AMEFA-android-debug.apk`.
+It also keeps a timestamped copy on each run.
 
 **Manual (If script fails):**
 
@@ -145,6 +155,7 @@ gradlew.bat assembleDebug       # Windows
 
 ```text
 android_client/app/build/outputs/apk/debug/app-debug.apk
+releases/android/AMEFA-android-debug.apk
 ```
 
 **Installation on phone:**

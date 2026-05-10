@@ -131,14 +131,23 @@ Contiene toda la aplicación: código, imágenes, configuración.
 AMEFA incluye un script que genera el APK automáticamente:
 
 ```bash
-# Desde la carpeta raíz del proyecto:
-scripts\build_android_apk.bat     # Windows
+# Windows (recomendado, doble clic en la raiz):
+instalar_android.bat
+
+# Windows (terminal):
+scripts\build_android_apk.bat
+
+# Linux/macOS:
 scripts/build_android_apk.sh      # Linux/macOS
 ```
+
+Para usuarios no tecnicos en Windows, `instalar_android.bat` es la opcion mas simple.
+Compila la app y copia el APK a `releases/android/AMEFA-android-debug.apk`.
 
 El APK aparecerá en:
 ```
 android_client/app/build/outputs/apk/debug/app-debug.apk
+releases/android/AMEFA-android-debug.apk
 ```
 
 **Requisitos previos:**

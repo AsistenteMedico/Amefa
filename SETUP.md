@@ -163,15 +163,42 @@ bash start.sh restart
 ### Build APK
 ```bash
 # Windows
+instalar_android.bat
+
+# Windows (terminal)
 scripts\build_android_apk.bat
 
 # Linux/macOS
 bash scripts/build_android_apk.sh
 ```
 
+Para usuarios no tecnicos en Windows, `instalar_android.bat` (en la raiz del repo) es el flujo recomendado de doble clic.
+Ese instalador:
+- ejecuta `scripts\build_android_apk.bat`
+- valida que el APK se haya generado
+- copia el resultado a `releases/android/AMEFA-android-debug.apk`
+- crea una copia extra con marca de tiempo en la misma carpeta
+
+En Windows, `scripts\build_android_apk.bat` ahora hace la preparacion automaticamente para usuarios no tecnicos:
+- detecta Java 17 en rutas comunes y ajusta `JAVA_HOME` para la sesion actual
+- detecta Android SDK y crea `android_client\local.properties`
+- descarga Android Command-line Tools si el SDK existe pero no trae `sdkmanager`
+- instala `platform-tools`, `platforms;android-34` y `build-tools;34.0.0` si `sdkmanager` ya esta disponible
+- repara `android_client\gradle\wrapper\gradle-wrapper.jar` si esta dañado o incompleto
+- ejecuta la compilacion del APK sin pedir comandos extra de Gradle
+
+Si solo quieres preparar el entorno sin compilar todavia:
+
+```text
+scripts\setup_android_tools.bat
+```
+
+Ese script usa la misma automatizacion y deja el proyecto listo para que luego ejecutes `scripts\build_android_apk.bat`.
+
 The APK will be generated at:
 ```
 android_client/app/build/outputs/apk/debug/app-debug.apk
+releases/android/AMEFA-android-debug.apk
 ```
 
 ### Install on Phone
