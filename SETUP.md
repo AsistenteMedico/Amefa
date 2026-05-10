@@ -50,101 +50,117 @@ cd Amefa
 
 ---
 
-## Step 2: Create Python Virtual Environment
+## Step 2: One-Time Setup
 
-**IMPORTANT:** `.venv` is NOT included in the repository (it's in `.gitignore`). You must create it.
+Run this once to prepare your environment.
 
 ### Windows:
-```powershell
-PowerShell -ExecutionPolicy Bypass -File scripts\setup_venv.ps1
+```text
+setup.bat
 ```
 
 ### Linux/macOS:
 ```bash
-bash scripts/setup_venv.sh
+bash setup.sh
 ```
 
-This creates a `.venv` folder and installs dependencies.
+This setup automatically:
+- ✓ Creates `.env` from `.env.example` (if needed)
+- ✓ Creates Python virtual environment `.venv` (if needed)
+- ✓ Upgrades pip and installs dependencies
 
 ---
 
-## Step 3: Setup Backend Configuration
+## Step 3: Start Backend
 
-The `.env` file is also not in the repository. Create it from the example:
+### Windows:
+```text
+start.bat
+```
 
+### Linux/macOS:
 ```bash
-# Copy example to create .env
-cp .env.example .env
+bash start.sh
 ```
 
-The `.env` file contains:
-- JWT security secrets (auto-generated)
-- AI feature flags (LLM, TTS, OCR, STT - all disabled by default)
-- CORS settings
-- Storage configuration
+The start script will:
+- ✓ Validate setup files
+- ✓ Start the backend with Docker
+
+You should see output like:
+```
+Step 1/3: .env already exists
+Step 2/3: .venv already exists
+Step 3/3: Starting backend with command: up
+[run_backend] Starting stack...
+[run_backend] Backend healthy after 25s
+[run_backend] Stack running. Access: https://localhost
+```
 
 ---
 
-## Step 4: Start the Backend
+## Accessing the Backend
 
-### Option A: Using Docker (Recommended)
+The backend is now running at:
+- **Frontend UI**: `https://localhost`
+- **Direct API**: `http://localhost:8000`
+- **Health check**: `curl http://localhost:8000/health`
 
+---
+
+## Viewing Logs
+
+To see what the backend is doing:
+
+### Real-time Logs
 ```bash
 # Windows
-PowerShell -ExecutionPolicy Bypass -File scripts\start_backend.ps1 -Command up
+start.bat logs
 
 # Linux/macOS
-bash scripts/run_backend.sh up
+bash start.sh logs
 ```
 
-The backend will be available at:
-- Frontend: `https://localhost`
-- Direct API: `http://localhost:8000`
-- Health check: `curl http://localhost:8000/health`
-
-### Option B: Running Backend Locally (Without Docker)
-
+### Last 50 Lines
 ```bash
-# Activate virtual environment (if not already active)
-# Windows:
-.\.venv\Scripts\Activate.ps1
-# Linux/macOS:
-source .venv/bin/activate
-
-# Install dependencies (if not done yet)
-pip install -r backend/requirements.txt
-
-# Start backend
-cd backend
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
----
-
-## Step 5: View Logs
-
-### Docker Backend:
-
-```bash
-# Real-time logs
 # Windows
-PowerShell -ExecutionPolicy Bypass -File scripts\view_logs.ps1
-# Linux/macOS
-docker compose -f docker-compose.prod.yml logs -f backend
+docker compose -f docker-compose.prod.yml logs backend --tail 50
 
-# Last 50 lines
+# Linux/macOS
 docker compose -f docker-compose.prod.yml logs backend --tail 50
 ```
 
-### Local Backend:
-When running with `uvicorn`, logs appear in the terminal.
+---
+
+## Other Commands
+
+### Stop Backend
+```powershell
+# Windows
+start.bat down
+
+# Linux/macOS
+bash start.sh down
+```
+
+### Restart Backend
+```powershell
+# Windows
+start.bat restart
+
+# Linux/macOS
+bash start.sh restart
+```
 
 ---
 
-## Step 6: Install Android App (Optional)
+## Building Android App (Optional)
+
+### Prerequisites for Android Development
+- Android SDK (downloaded automatically by build script)
+- Java 17 (from https://adoptium.net/)
 
 ### Build APK
-
 ```bash
 # Windows
 scripts\build_android_apk.bat
@@ -153,36 +169,95 @@ scripts\build_android_apk.bat
 bash scripts/build_android_apk.sh
 ```
 
-The APK will be at:
+The APK will be generated at:
 ```
 android_client/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ### Install on Phone
 
-**Method 1: Via ADB (Android Debug Bridge)**
+**Option 1: Via USB (Easier)**
+1. Connect phone via USB
+2. Unlock phone and enable "File Transfer" mode
+3. Copy the APK to phone storage
+4. Open Files app on phone
+5. Tap the APK file
+6. Confirm installation
+
+**Option 2: Via ADB (Android Debug Bridge)**
 ```bash
 adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-**Method 2: Manual**
-1. Copy APK to phone via USB
-2. Open Files app
-3. Tap the APK file
-4. Confirm installation
-
-### Configure Backend Address
-
-In the Android app:
-1. Open Settings (⚙️)
-2. Enter backend address (e.g., `192.168.1.50`)
-3. Set port (default: 8000)
-4. Toggle HTTPS if needed
-5. Save
+### Configure Backend in App
+1. Open AMEFA app on phone
+2. Tap Settings (⚙️)
+3. Enter backend address:
+   - **Host**: IP address of your backend (e.g., `192.168.1.100`)
+   - **Port**: `8000` (default)
+   - **HTTPS**: Toggle on/off based on your setup
+4. Tap "Save Settings"
 
 ---
 
 ## Troubleshooting
+
+### Error: "PowerShell scripts are disabled"
+
+If you run `start.ps1` directly, Windows may block PowerShell scripts.
+Use `setup.bat` and `start.bat` first. They are the recommended path for non-technical users.
+
+If needed, you can still enable PowerShell execution policy manually:
+
+```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+```
+
+### Error: "Python not found"
+
+**Windows:**
+- Download Python from https://www.python.org/downloads/
+- **Important**: Check "Add Python to PATH" during installation
+- Restart your terminal after installing
+
+**Linux/macOS:**
+- Use `python3` instead of `python`
+- Install: `sudo apt-get install python3` (Ubuntu/Debian) or `brew install python3` (macOS)
+
+### Error: "Docker is not running"
+
+- **Windows/macOS**: Open Docker Desktop from your applications
+- **Linux**: Run `sudo systemctl start docker`
+
+### Error: "Port 8000 already in use"
+
+```powershell
+# Windows - Find what's using port 8000
+netstat -ano | findstr 8000
+
+# Linux/macOS
+lsof -i :8000
+
+# Stop the process or change backend port in docker-compose.prod.yml
+```
+
+### Error: "Connection refused" when accessing backend
+
+- Wait 30-60 seconds for all services to start
+- Check status: `docker compose -f docker-compose.prod.yml ps`
+- View logs: `docker compose -f docker-compose.prod.yml logs backend`
+
+### Backend starts but no response
+
+```bash
+# Test the API directly
+curl http://localhost:8000/health
+
+# If no response, check logs
+docker compose -f docker-compose.prod.yml logs backend --tail 20
+```
+
+---
 
 ### Python: "command not found"
 
