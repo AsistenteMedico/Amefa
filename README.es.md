@@ -83,7 +83,49 @@ Simplemente abre con **doble clic** los que necesites.
 
 ## Instalar en Android (Opcional)
 
-AMEFA incluye una aplicación Android para consultar desde tu teléfono:
+### ¿Qué es un APK?
+Un **APK** es el archivo instalable de Android (como un .exe en Windows).
+Contiene toda la aplicación: código, imágenes, configuración.
+
+**Cómo funciona la app:**
+1. Te conectas a tu red WiFi donde está el backend
+2. Abres la app AMEFA en tu teléfono
+3. La app envía consultas (audio/imagen) y recibe respuestas
+4. Las respuestas se pueden escuchar por voz (TTS)
+
+### ⚠️ CONFIGURACIÓN IMPORTANTE: Dirección del Backend
+
+Antes de instalar la app, **DEBES configurar la dirección del servidor backend**.
+
+**Opción 1: Backend en Red Local (Recomendado)**
+
+Si el backend está en tu red WiFi local (ej: PC en 192.168.1.100):
+
+1. Compila el APK (ver abajo)
+2. **Antes de instalar**, edita:
+   ```
+   android_client/app/src/main/java/com/healthcare/android/MainActivity.kt
+   ```
+3. Busca línea:
+   ```kotlin
+   .baseUrl("http://10.0.2.2:8000/")
+   ```
+4. Cámbiala a tu IP local:
+   ```kotlin
+   .baseUrl("http://192.168.1.100:8000/")
+   ```
+5. Recompila y reinstala APK
+
+**Opción 2: Backend Remoto (VPN/Internet)**
+
+Si usas servidor remoto seguro (HTTPS):
+```kotlin
+.baseUrl("https://tu-dominio.com/")
+```
+
+### Opción 1: Compilación Automática (Recomendado)
+
+AMEFA incluye un script que genera el APK automáticamente:
 
 ```bash
 # Desde la carpeta raíz del proyecto:
@@ -96,7 +138,72 @@ El APK aparecerá en:
 android_client/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Luego instálalo en tu teléfono.
+**Requisitos previos:**
+- Tener Java 17 instalado
+- Tener Android SDK descargado
+- (El script descarga el resto automáticamente)
+
+### Opción 2: Compilación Manual (Si el script falla)
+
+Si el script no funciona, puedes compilar manualmente:
+
+**En Windows:**
+```bash
+cd android_client
+gradlew.bat assembleDebug
+```
+
+**En Linux/macOS:**
+```bash
+cd android_client
+./gradlew assembleDebug
+```
+
+El APK se genera en:
+```
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+**Solución de problemas:**
+- **Error "sdkmanager not found"**: Necesitas descargar Android SDK desde https://developer.android.com/studio/command-line
+- **Error "java not found"**: Instala JDK 17 desde https://adoptium.net/
+- **Gradle descarga lentamente**: Normal, puede tomar 5-10 minutos la primera vez
+
+### Instalación en Teléfono
+
+**Método 1: Desde PC (Requiere Android Debug Bridge)**
+```bash
+# Conecta teléfono por USB en modo desarrollador
+adb install android_client/app/build/outputs/apk/debug/app-debug.apk
+```
+
+**Método 2: Manual (Más sencillo)**
+1. Copia el archivo `app-debug.apk` a tu teléfono
+2. Abre Archivos en el teléfono
+3. Busca el archivo APK
+4. Toca para instalar
+5. Confirma permisos
+
+**Nota:** Es posible que el teléfono avise que no confía en la fuente.
+Ve a Configuración > Seguridad y marca "Aplicaciones desconocidas".
+
+### Primer uso de la app
+
+1. Abre AMEFA en tu teléfono
+2. Elige modo: **Audio** (micrófono) o **Imagen** (foto)
+3. **Audio**: Presiona botón "Record" → habla 4 segundos
+4. **Imagen**: Selecciona foto → escribe pregunta → "Submit"
+5. Espera respuesta en pantalla
+6. Opcionalmente escucha respuesta por voz
+
+**Requisitos:**
+- WiFi conectado
+- Micrófono habilitado (si usas audio)
+- Galería habilitada (si usas imagen)
+
+---
+
+**Para detalles técnicos**, ver [android_client/README.md](android_client/README.md)
 
 ## Montaje del Dispositivo ESP32 (Opcional)
 

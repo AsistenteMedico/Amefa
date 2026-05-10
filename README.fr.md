@@ -83,7 +83,44 @@ Simplement **double-cliquez** sur ceux dont vous avez besoin.
 
 ## Installer sur Android (Optionnel)
 
-AMEFA inclut une application Android pour consulter depuis votre téléphone :
+### Qu'est-ce qu'un APK ?
+Un **APK** est le fichier d'installation pour les applications Android (comme .exe sur Windows).
+Il contient l'application complète : code, images et configuration.
+
+### Comment Fonctionne l'Application
+
+**Sélection du Mode :**
+- 🎤 **Mode Audio** : Appuyez sur enregistrer → parlez 4 secondes → obtenez réponse
+- 🖼️ **Mode Image** : Sélectionnez photo → posez question → soumettez
+
+**Flux de Connexion :**
+1. Connectez-vous au WiFi où le backend s'exécute
+2. L'application envoie la consultation (audio/image) au backend
+3. Le backend traite et renvoie la réponse
+4. L'application affiche la réponse textuelle
+5. Optionnel : Lire la réponse en audio (TTS)
+
+### ⚠️ CRITIQUE : Configurez l'Adresse du Backend
+
+L'application doit connaître l'emplacement de votre backend. **Modifiez avant la compilation :**
+
+**Pour Backend Local (192.168.1.100:8000) :**
+```
+Modifiez : android_client/app/src/main/java/com/healthcare/android/MainActivity.kt
+Ligne : .baseUrl("http://10.0.2.2:8000/")
+Remplacez par : .baseUrl("http://192.168.1.100:8000/")
+```
+
+**Pour Backend Distant (domaine HTTPS) :**
+```
+.baseUrl("https://votredomaine.com/")
+```
+
+Puis recompiler et réinstaller l'APK.
+
+### Option 1 : Build Automatique (Recommandé)
+
+AMEFA inclut un script pour générer automatiquement l'APK :
 
 ```bash
 # Depuis le dossier racine du projet :
@@ -96,7 +133,54 @@ L'APK apparaîtra dans :
 android_client/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Ensuite, installez-le sur votre téléphone.
+**Prérequis :**
+- Java 17 installé
+- Android SDK téléchargé
+- (Le script télécharge le reste automatiquement)
+
+### Option 2 : Build Manuel (Si le script échoue)
+
+Si le script ne fonctionne pas, compilez manuellement :
+
+**Sur Windows :**
+```bash
+cd android_client
+gradlew.bat assembleDebug
+```
+
+**Sur Linux/macOS :**
+```bash
+cd android_client
+./gradlew assembleDebug
+```
+
+Emplacement de l'APK :
+```
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+**Dépannage :**
+- **"sdkmanager not found"**: Téléchargez Android SDK depuis https://developer.android.com/studio/command-line
+- **"java not found"**: Installez JDK 17 depuis https://adoptium.net/
+- **Gradle lent**: Normal à la première compilation (5-10 minutes)
+
+### Installation sur Téléphone
+
+**Méthode 1 : Via Android Debug Bridge**
+```bash
+# Connectez le téléphone via USB en mode développeur
+adb install android_client/app/build/outputs/apk/debug/app-debug.apk
+```
+
+**Méthode 2 : Manuelle (Plus simple)**
+1. Copiez `app-debug.apk` sur votre téléphone
+2. Ouvrez l'application Fichiers sur le téléphone
+3. Trouvez et appuyez sur le fichier APK
+4. Confirmez l'installation
+5. Autorisez les permissions demandées
+
+**Remarque :** Votre téléphone peut avertir sur les sources inconnues.
+Allez à Paramètres > Sécurité et activez "Applications inconnues".
 
 ## Configuration du Matériel (Optionnel)
 

@@ -68,6 +68,167 @@ android_client/
 └── gradle/libs.versions.toml
 ```
 
+## Flujo de Uso de la Aplicación
+
+### 1. Conexión al Backend
+
+**NOTA IMPORTANTE:** Actualmente la dirección del servidor está hardcodeada en el código.
+
+**Estado actual:**
+- En emulador: `http://10.0.2.2:8000/` (IP especial para localhost desde emulador)
+- En dispositivo físico: **Requiere editar código** (ver sección "Configuración de servidor" abajo)
+
+**Solución propuesta:** En futuras versiones, agregar pantalla de configuración para ingresar dirección dinámica.
+
+### 2. Pantalla Principal
+
+Al abrir la app, ves dos opciones:
+
+```
+┌─────────────────────────────┐
+│  AMEFA - Medical Consultation│
+├─────────────────────────────┤
+│  [🎤 Audio]  [🖼️ Image]     │
+├─────────────────────────────┤
+│  Audio Consultation         │
+│  Micrófono + Botón Record   │
+│                             │
+│  O                          │
+│                             │
+│  Image Consultation         │
+│  Selector de imagen         │
+│  + Campo de pregunta        │
+└─────────────────────────────┘
+```
+
+### 3. Modo Audio
+
+**Flujo:**
+1. Presiona botón **"🎤 Record"**
+2. La app graba **4 segundos** de audio (16 kHz, PCM 16-bit, mono)
+3. Automáticamente envía al backend
+4. Muestra respuesta bajo "Response"
+5. Opcionalmente reproduce respuesta por TTS
+
+**Requisitos:**
+- Permiso de micrófono ✅
+- Conexión WiFi ✅
+
+**Datos enviados:**
+- Audio WAV codificado en Base64
+- ID del dispositivo (UUID)
+- Timestamp
+- Idioma (español por defecto)
+
+### 4. Modo Imagen
+
+**Flujo:**
+1. Presiona **"📁 Select Image"**
+2. Se abre galería del teléfono
+3. Selecciona una foto (síntomas, medicinas, recetas, etc.)
+4. Escribe pregunta (ej: "¿Qué es este síntoma?")
+5. Presiona **"📤 Submit"**
+6. La app envía imagen + texto al backend
+7. Muestra respuesta
+
+**Requisitos:**
+- Permiso de galería/fotos ✅
+- Imagen seleccionada ✅
+- Pregunta escrita ✅
+- Conexión WiFi ✅
+
+**Datos enviados:**
+- Imagen JPEG comprimida (75%), codificada en Base64
+- Texto de pregunta
+- ID dispositivo + timestamp
+
+### 5. Respuesta del Backend
+
+El backend responde con:
+```json
+{
+  "response": "Texto de recomendación médica",
+  "consult_id": "uuid-del-consulta",
+  "audio_available": true,
+  "metadata": {...}
+}
+```
+
+La app muestra el texto en una tarjeta bajo "Response".
+
+### 6. Audio de Respuesta (TTS)
+
+Si `audio_available: true`, la app puede reproducir respuesta:
+- Descarga audio codificado en Base64
+- Lo decodifica
+- Lo reproduce con MediaPlayer
+
+---
+
+## Configuración del Servidor
+
+### Para Emulador
+
+Sin cambios necesarios, usa el default:
+```
+http://10.0.2.2:8000/
+```
+
+### Para Dispositivo Físico o IP Local
+
+**OPCIÓN 1: Editar código (actual)**
+
+Edita `app/src/main/java/com/healthcare/android/MainActivity.kt`:
+
+```kotlin
+private fun createApiService(): ApiService {
+    // CAMBIAR ESTA LÍNEA:
+    .baseUrl("http://10.0.2.2:8000/")  // ← Emulador
+    
+    // A ESTA (ejemplo con IP local):
+    .baseUrl("http://192.168.1.100:8000/")  // ← Red local
+    
+    // O ESTA (servidor remoto):
+    .baseUrl("https://api.tudominio.com/")  // ← HTTPS remoto
+}
+```
+
+Luego recompila:
+```bash
+./gradlew.bat assembleDebug  # Windows
+./gradlew assembleDebug      # Linux/macOS
+```
+
+**OPCIÓN 2: Archivo de configuración (recomendado para futuras versiones)**
+
+Crear `local.properties`:
+```properties
+BACKEND_URL=http://192.168.1.100:8000/
+```
+
+Luego en `MainActivity.kt`:
+```kotlin
+val properties = Properties()
+properties.load(File("local.properties").inputStream())
+val backendUrl = properties.getProperty("BACKEND_URL", "http://10.0.2.2:8000/")
+.baseUrl(backendUrl)
+```
+
+**OPCIÓN 3: Pantalla de configuración (mejor opción)**
+
+Agregar nueva Activity `SettingsActivity.kt` donde el usuario ingrese:
+- Dirección del backend (input text)
+- Puerto (default 8000)
+- HTTPS sí/no
+- Guardar en SharedPreferences
+
+```kotlin
+val sharedPref = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+val backendUrl = sharedPref.getString("backend_url", "http://10.0.2.2:8000/")
+```
+
+---
+
 ## Compilación
 
 ### Requisito: sdkmanager en PATH

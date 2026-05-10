@@ -83,7 +83,44 @@ bash scripts/run_backend.sh
 
 ## 在 Android 上安装（可选）
 
-AMEFA 包含一个 Android 应用程序，可从您的手机进行咨询：
+### 什么是 APK？
+**APK** 是 Android 应用程序的安装文件（类似于 Windows 上的 .exe）。
+它包含完整的应用程序：代码、图像和配置。
+
+### 应用程序如何工作
+
+**模式选择：**
+- 🎤 **音频模式** : 按录制 → 说 4 秒 → 获得响应
+- 🖼️ **图像模式** : 选择照片 → 提问 → 提交
+
+**连接流程：**
+1. 连接到运行后端的 WiFi
+2. 应用程序将咨询（音频/图像）发送到后端
+3. 后端处理并返回响应
+4. 应用程序显示文本响应
+5. 可选：将响应作为音频播放 (TTS)
+
+### ⚠️ 关键：配置后端地址
+
+应用程序需要知道您的后端在哪里。**在构建前编辑：**
+
+**对于本地后端 (192.168.1.100:8000) ：**
+```
+编辑 : android_client/app/src/main/java/com/healthcare/android/MainActivity.kt
+行 : .baseUrl("http://10.0.2.2:8000/")
+更改为 : .baseUrl("http://192.168.1.100:8000/")
+```
+
+**对于远程后端 (HTTPS 域) ：**
+```
+.baseUrl("https://yourdomain.com/")
+```
+
+然后重新构建并重新安装 APK。
+
+### 选项 1：自动构建（推荐）
+
+AMEFA 包含自动生成 APK 的脚本：
 
 ```bash
 # 从项目根文件夹：
@@ -96,7 +133,54 @@ APK 将出现在：
 android_client/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-然后将其安装在您的手机上。
+**前提条件：**
+- 已安装 Java 17
+- 已下载 Android SDK
+- （脚本自动下载其余部分）
+
+### 选项 2：手动构建（如果脚本失败）
+
+如果脚本不工作，请手动编译：
+
+**在 Windows 上：**
+```bash
+cd android_client
+gradlew.bat assembleDebug
+```
+
+**在 Linux/macOS 上：**
+```bash
+cd android_client
+./gradlew assembleDebug
+```
+
+APK 位置：
+```
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+**故障排除：**
+- **"sdkmanager not found"**: 从 https://developer.android.com/studio/command-line 下载 Android SDK
+- **"java not found"**: 从 https://adoptium.net/ 安装 JDK 17
+- **Gradle 缓慢**: 首次构建很正常（5-10 分钟）
+
+### 在手机上安装
+
+**方法 1：通过 Android Debug Bridge**
+```bash
+# 在开发者模式下通过 USB 连接手机
+adb install android_client/app/build/outputs/apk/debug/app-debug.apk
+```
+
+**方法 2：手动（更简单）**
+1. 将 `app-debug.apk` 复制到您的手机
+2. 在手机上打开"文件"应用程序
+3. 找到并点击 APK 文件
+4. 确认安装
+5. 授予所需的权限
+
+**注意：** 您的手机可能会警告未知来源。
+转到设置 > 安全并启用"未知应用程序"。
 
 ## 硬件设置（可选）
 

@@ -43,18 +43,72 @@ Expected health response:
 
 ## Android Client
 
-Build APK:
+### What is an APK?
+An **APK** is the installation file for Android apps (like .exe on Windows).
+It contains the complete application: code, images, and configuration.
+
+### How the App Works
+
+**Mode Selection:**
+- 🎤 **Audio Mode**: Press record → speak 4 seconds → get response
+- 🖼️ **Image Mode**: Select photo → ask question → submit
+
+**Connection Flow:**
+1. Connect to WiFi where backend is running
+2. App sends consultation (audio/image) to backend via HTTP
+3. Backend processes and returns response
+4. App displays text response
+5. Optional: Play response as audio (TTS)
+
+### ⚠️ CRITICAL: Configure Backend Address
+
+The app needs to know where your backend is located. **Edit before building:**
+
+**For Local Backend (192.168.1.100:8000):**
+```
+Edit: android_client/app/src/main/java/com/healthcare/android/MainActivity.kt
+Line: .baseUrl("http://10.0.2.2:8000/")
+Change to: .baseUrl("http://192.168.1.100:8000/")
+```
+
+**For Remote Backend (HTTPS domain):**
+```
+.baseUrl("https://yourdomain.com/")
+```
+
+Then rebuild and reinstall APK.
+
+**Future:** Settings screen planned to configure address in-app without code editing.
+
+### Build APK
+
+**Automatic (Recommended):**
 
 ```bash
 scripts\build_android_apk.bat    # Windows
 scripts/build_android_apk.sh     # Linux/macOS
 ```
 
-APK output:
+**Manual (If script fails):**
+
+```bash
+cd android_client
+gradlew.bat assembleDebug       # Windows
+./gradlew assembleDebug         # Linux/macOS
+```
+
+**APK output:**
 
 ```text
 android_client/app/build/outputs/apk/debug/app-debug.apk
 ```
+
+**Installation on phone:**
+1. Copy APK to your phone
+2. Open Files app → find APK file
+3. Tap to install → confirm permissions
+
+For details, see [android_client/README.md](android_client/README.md)
 
 ## ESP32 Firmware
 
