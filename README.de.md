@@ -5,7 +5,11 @@
 AMEFA ist ein intelligentes medizinisches Beratungssystem bestehend aus:
 - 🖥️ **Backend**: Server, der medizinische Anfragen verarbeitet (läuft auf PC/Server)
 - 📱 **Client-Gerät**: ESP32 (Hardware) oder Android-Telefon (App)
-- 📡 **Verbindung**: Kommunizieren über lokales WiFi ohne externes Internet
+- 📡 **Verbindung**: Kommunizieren über lokales WiFi ohne externes Internet während des Betriebs
+
+⚠️ **Wichtiger Hinweis zum Internet** :
+- **Erstmalige Einrichtung**: JA, Internet erforderlich zum Herunterladen von Docker, KI-Modellen, etc.
+- **Täglicher Betrieb**: NEIN, kein externes Internet erforderlich. Funktioniert 100% im lokalen WiFi-Netzwerk.
 
 Sie können:
 - 🗣️ **Sprechen** Sie über Ihre Symptome
