@@ -8,12 +8,75 @@ It supports both deployment topologies:
 - Local backend on the same LAN
 - Remote backend over VPN/secure internet
 
-## Key Points
+## Quick Start - Two Simple Commands! 🚀
+
+### Step 1: One-Time Setup (Install Everything)
+
+**Windows:**
+```powershell
+PowerShell -ExecutionPolicy Bypass -File setup.ps1
+```
+
+**Linux/macOS:**
+```bash
+bash setup.sh
+```
+
+This automatically installs:
+- ✓ Python 3.9+
+- ✓ Docker Desktop
+- ✓ Git Bash
+- ✓ Java 17 (for Android)
+- ✓ Virtual environment (.venv)
+- ✓ Configuration file (.env)
+
+### Step 2: Start Backend
+
+**Windows:**
+```powershell
+PowerShell -ExecutionPolicy Bypass -File start.ps1
+```
+
+**Linux/macOS:**
+```bash
+bash start.sh
+```
+
+That's it! The backend will be available at:
+- **Web UI:** `https://localhost`
+- **API:** `http://localhost:8000`
+- **Health check:** `curl http://localhost:8000/health`
+
+### Other Commands
+
+View logs:
+```powershell
+# Windows
+PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
+# Linux/macOS
+bash start.sh logs
+```
+
+Stop backend:
+```powershell
+# Windows
+PowerShell -ExecutionPolicy Bypass -File start.ps1 down
+# Linux/macOS
+bash start.sh down
+```
+
+## Key Features
 
 - Voice and image consultations
 - AI processing on backend (STT, OCR, RAG, LLM, TTS)
 - Audio response back to device
 - Works with local or remote backend architecture
+
+## System Requirements
+
+- **Minimum:** 4GB RAM, 20GB free disk space
+- **Recommended:** 8GB RAM, 50GB free disk space
+- **Supported OS:** Windows 10+, macOS 10.15+, Linux (Ubuntu 20.04+)
 
 ## Internet Requirements
 
@@ -21,52 +84,11 @@ It supports both deployment topologies:
 - Daily use with local backend: no external internet required
 - Daily use with remote backend: internet or VPN required between client and backend
 
-## Quick Start
+## Need Help?
 
-### ⚙️ First-Time Setup Required
-
-`.venv` and `.env` are NOT included in the repository (stored in `.gitignore` for security).  
-You must create them first:
-
-**Windows:**
-```powershell
-PowerShell -ExecutionPolicy Bypass -File scripts\setup_venv.ps1
-```
-
-**Linux/macOS:**
-```bash
-bash scripts/setup_venv.sh
-```
-
-See [SETUP.md](SETUP.md) for detailed installation instructions.
-
-### Start Backend
-
-**Windows:**
-```powershell
-PowerShell -ExecutionPolicy Bypass -File scripts\start_backend.ps1 -Command up
-```
-
-**Linux/macOS:**
-```bash
-bash scripts/run_backend.sh up
-```
-
-**Access Backend:**
-- Web UI: `https://localhost`
-- API: `http://localhost:8000`
-- Health check: `curl http://localhost:8000/health`
-
-Expected health response:
-
-```json
-{"status":"ok"}
-```
-
-## Documentation
-
-- **[SETUP.md](SETUP.md)** - Complete installation guide (Python, Docker, Android)
-- **[BACKEND_GUIDE.md](BACKEND_GUIDE.md)** - Backend operation and logs
+See detailed guides:
+- **[SETUP.md](SETUP.md)** - Complete installation troubleshooting
+- **[BACKEND_GUIDE.md](BACKEND_GUIDE.md)** - Backend operation and configuration
 
 ## Android Client
 
