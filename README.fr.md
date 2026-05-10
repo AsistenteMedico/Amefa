@@ -224,7 +224,6 @@ curl -k https://localhost/health
 
 ### 2. Connecter ESP32 (si vous en avez un)
 - Connectez ESP32 via USB
-- Ouvrez le dossier `esp32_firmware`
 - Installez l'extension PlatformIO dans VS Code
 - Éditez `esp32_firmware/include/user_config.h` :
   ```c

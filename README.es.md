@@ -93,35 +93,33 @@ Contiene toda la aplicación: código, imágenes, configuración.
 3. La app envía consultas (audio/imagen) y recibe respuestas
 4. Las respuestas se pueden escuchar por voz (TTS)
 
-### ⚠️ CONFIGURACIÓN IMPORTANTE: Dirección del Backend
+### ✨ CONFIGURACIÓN DE SERVIDOR (Sin Editar Código)
 
-Antes de instalar la app, **DEBES configurar la dirección del servidor backend**.
+**La app ahora te permite cambiar la dirección del backend directamente desde el teléfono, sin editar código.**
 
-**Opción 1: Backend en Red Local (Recomendado)**
+#### Cómo configurar:
 
-Si el backend está en tu red WiFi local (ej: PC en 192.168.1.100):
+1. **Instala el APK** (ver abajo) - No necesitas cambiar nada
+2. **Abre la app AMEFA** en tu teléfono
+3. **Presiona botón ⚙️ Settings** (abajo a la derecha)
+4. **Ingresa la configuración:**
+   - **Backend Host**: IP o dominio del servidor
+   - **Port**: Puerto (normalmente 8000)
+   - **Use HTTPS**: Activa si es conexión segura
+   - **Recording Duration**: Duración de grabación (1-60 segundos)
+5. **Presiona "Save Settings"**
+6. ¡Listo! La app usa la nueva configuración inmediatamente
 
-1. Compila el APK (ver abajo)
-2. **Antes de instalar**, edita:
-   ```
-   android_client/app/src/main/java/com/healthcare/android/MainActivity.kt
-   ```
-3. Busca línea:
-   ```kotlin
-   .baseUrl("http://10.0.2.2:8000/")
-   ```
-4. Cámbiala a tu IP local:
-   ```kotlin
-   .baseUrl("http://192.168.1.100:8000/")
-   ```
-5. Recompila y reinstala APK
+#### Ejemplos de configuración:
 
-**Opción 2: Backend Remoto (VPN/Internet)**
+| Escenario | Host | Puerto | HTTPS |
+|-----------|------|--------|-------|
+| Backend en PC local (red WiFi) | 192.168.1.100 | 8000 | No |
+| Backend en servidor local | 192.168.50.10 | 8000 | No |
+| Backend remoto seguro (HTTPS) | api.tudominio.com | 443 | Sí |
+| Emulador Android | 10.0.2.2 | 8000 | No |
 
-Si usas servidor remoto seguro (HTTPS):
-```kotlin
-.baseUrl("https://tu-dominio.com/")
-```
+**Nota:** Si no configuras nada, la app usa el default (10.0.2.2:8000 para emulador).
 
 ### Opción 1: Compilación Automática (Recomendado)
 
@@ -161,9 +159,6 @@ cd android_client
 
 El APK se genera en:
 ```
-app/build/outputs/apk/debug/app-debug.apk
-```
-
 **Solución de problemas:**
 - **Error "sdkmanager not found"**: Necesitas descargar Android SDK desde https://developer.android.com/studio/command-line
 - **Error "java not found"**: Instala JDK 17 desde https://adoptium.net/
@@ -187,9 +182,6 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 **Nota:** Es posible que el teléfono avise que no confía en la fuente.
 Ve a Configuración > Seguridad y marca "Aplicaciones desconocidas".
 
-### Primer uso de la app
-
-1. Abre AMEFA en tu teléfono
 2. Elige modo: **Audio** (micrófono) o **Imagen** (foto)
 3. **Audio**: Presiona botón "Record" → habla 4 segundos
 4. **Imagen**: Selecciona foto → escribe pregunta → "Submit"
@@ -219,9 +211,7 @@ Si quieres usar el dispositivo físico (no solo backend):
 ### Conexiones
 
 **Micrófono INMP441:**
-```
-INMP441 VDD  → ESP32 3V3
-INMP441 GND  → ESP32 GND
+### Compilar el APK
 INMP441 WS   → ESP32 GPIO41
 INMP441 SCK  → ESP32 GPIO42
 INMP441 SD   → ESP32 GPIO40
@@ -239,9 +229,6 @@ Altavoz → SPK+ y SPK- del MAX98357A
 
 ## Primera Prueba Completa
 
-### 1. Backend funciona
-```bash
-curl -k https://localhost/health
 # Debe responder: {"status":"ok"}
 ```
 
@@ -265,9 +252,6 @@ curl -k https://localhost/health
 ## Problemas Comunes
 
 | Problema | Solución |
-|----------|----------|
-| "Puertos 80/443 en uso" | Otro programa ocupa los puertos. Cierra Docker o IIS |
-| "No conecta al backend" | Revisa que el backend está corriendo (`run_backend.bat`) |
 | "Sin sonido en altavoz" | Revisa conexiones del MAX98357A |
 | "Primera ejecución lenta" | Normal - descargando componentes IA (5-10 min) |
 
@@ -299,4 +283,4 @@ scripts/run_backend.sh     # Linux/macOS
 
 Y abre en el navegador: **https://localhost/health**
 
-¡Tu sistema está listo! 🎉
+## Licencia

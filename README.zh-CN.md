@@ -166,7 +166,6 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ### 在手机上安装
 
-**方法 1：通过 Android Debug Bridge**
 ```bash
 # 在开发者模式下通过 USB 连接手机
 adb install android_client/app/build/outputs/apk/debug/app-debug.apk

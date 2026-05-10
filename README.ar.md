@@ -166,7 +166,6 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ### التثبيت على الهاتف
 
-**الطريقة 1: عبر Android Debug Bridge**
 ```bash
 # قم بتوصيل الهاتف عبر USB في وضع المطور
 adb install android_client/app/build/outputs/apk/debug/app-debug.apk

@@ -98,8 +98,6 @@ It contains the complete application: code, images, and configuration.
 2. App sends consultation (audio/image) to backend
 3. Backend processes and returns response
 4. App displays text response
-5. Optional: Play response as audio (TTS)
-
 ### ⚠️ CRITICAL: Configure Backend Address
 
 The app needs to know where your backend is located. **Edit before building:**
@@ -125,6 +123,7 @@ AMEFA includes a script to generate the APK automatically:
 ```bash
 # From the project root folder:
 scripts\build_android_apk.bat     # Windows
+### ✨ Configure Backend (Without Editing Code)
 scripts/build_android_apk.sh      # Linux/macOS
 ```
 
@@ -170,9 +169,6 @@ app/build/outputs/apk/debug/app-debug.apk
 ```bash
 # Connect phone via USB in developer mode
 adb install android_client/app/build/outputs/apk/debug/app-debug.apk
-```
-
-**Method 2: Manual (Easier)**
 1. Copy `app-debug.apk` to your phone
 2. Open Files app on phone
 3. Find and tap the APK file
@@ -196,9 +192,6 @@ If you want to use the physical device:
 ### Wiring Diagram
 
 **Microphone INMP441:**
-```
-INMP441 VDD  → ESP32 3V3
-INMP441 GND  → ESP32 GND
 INMP441 WS   → ESP32 GPIO41
 INMP441 SCK  → ESP32 GPIO42
 INMP441 SD   → ESP32 GPIO40
@@ -227,7 +220,6 @@ curl -k https://localhost/health
 - Open `esp32_firmware` folder
 - Install PlatformIO extension in VS Code
 - Edit `esp32_firmware/include/user_config.h`:
-  ```c
   #define WIFI_SSID "your_wifi"
   #define WIFI_PASSWORD "your_password"
   #define BACKEND_BASE_URL "https://your_ip:8000"
@@ -243,9 +235,6 @@ curl -k https://localhost/health
 
 | Problem | Solution |
 |---------|----------|
-| "Ports 80/443 in use" | Another program is using them. Close Docker or IIS |
-| "Can't connect to backend" | Check that backend is running (`run_backend.bat`) |
-| "No sound from speaker" | Check MAX98357A connections |
 | "First run is slow" | Normal - downloading AI components (5-10 min) |
 
 ## Safety Notice
@@ -269,9 +258,6 @@ You can use, modify, and distribute it freely.
 ## Next Step
 
 Now run:
-```bash
-scripts/run_backend.bat    # Windows
-scripts/run_backend.sh     # Linux/macOS
 ```
 
 And open in your browser: **https://localhost/health**

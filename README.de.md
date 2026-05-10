@@ -151,7 +151,6 @@ gradlew.bat assembleDebug
 **Unter Linux/macOS:**
 ```bash
 cd android_client
-./gradlew assembleDebug
 ```
 
 APK-Ort:

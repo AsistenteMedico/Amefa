@@ -82,8 +82,6 @@ Then rebuild and reinstall APK.
 
 ### Build APK
 
-**Automatic (Recommended):**
-
 ```bash
 scripts\build_android_apk.bat    # Windows
 scripts/build_android_apk.sh     # Linux/macOS
@@ -110,6 +108,7 @@ android_client/app/build/outputs/apk/debug/app-debug.apk
 
 For details, see [android_client/README.md](android_client/README.md)
 
+### ✨ Configure Backend Address (NEW)
 ## ESP32 Firmware
 
 - Firmware project: [esp32_firmware](esp32_firmware)

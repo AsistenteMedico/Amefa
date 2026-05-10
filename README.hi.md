@@ -146,7 +146,6 @@ android_client/app/build/outputs/apk/debug/app-debug.apk
 ```bash
 cd android_client
 gradlew.bat assembleDebug
-```
 
 **Linux/macOS पर:**
 ```bash

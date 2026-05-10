@@ -152,7 +152,6 @@ gradlew.bat assembleDebug
 ```bash
 cd android_client
 ./gradlew assembleDebug
-```
 
 Posizione APK:
 ```
