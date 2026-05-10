@@ -174,7 +174,69 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 
 **注意：** 您的手机可能会警告未知来源。
 转到设置 > 安全并启用"未知应用程序"。
+## 快速安装 - 仅需 2 个命令!
 
+### 在 Windows 上
+
+**第 1 步：安装所有内容**（仅一次）
+```powershell
+PowerShell -ExecutionPolicy Bypass -File setup.ps1
+```
+
+这会自动安装：
+- ✅ Python 3.9+
+- ✅ Docker Desktop
+- ✅ Git Bash
+- ✅ Java 17（用于 Android 开发）
+- ✅ 虚拟环境 (.venv)
+- ✅ 配置文件 (.env)
+
+**第 2 步：启动系统**
+```powershell
+PowerShell -ExecutionPolicy Bypass -File start.ps1
+```
+
+完成！后端可在以下地址访问：`https://localhost`
+
+### 在 Linux/macOS 上
+
+**第 1 步：安装所有内容**（仅一次）
+```bash
+bash setup.sh
+```
+
+**第 2 步：启动系统**
+```bash
+bash start.sh
+```
+
+完成！后端可在以下地址访问：`https://localhost`
+
+## 日常使用命令
+
+**Windows：**
+```powershell
+# 实时查看日志
+PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
+
+# 停止系统
+PowerShell -ExecutionPolicy Bypass -File start.ps1 down
+
+# 重启系统
+PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
+```
+
+**Linux/macOS：**
+```bash
+# 实时查看日志
+bash start.sh logs
+
+# 停止系统
+bash start.sh down
+
+# 重启系统
+bash start.sh restart
+```
 ### 使用应用
 
 1. 在手机上打开 AMEFA

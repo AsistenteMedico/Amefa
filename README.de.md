@@ -174,6 +174,70 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 **Hinweis:** Ihr Telefon kann vor unbekannten Quellen warnen.
 Gehen Sie zu Einstellungen > Sicherheit und aktivieren Sie "Unbekannte Apps".
 
+## Schnelle Installation - Nur 2 Befehle!
+
+### Unter Windows
+
+**Schritt 1: Alles installieren** (nur einmal)
+```powershell
+PowerShell -ExecutionPolicy Bypass -File setup.ps1
+```
+
+Dies installiert automatisch:
+- ✅ Python 3.9+
+- ✅ Docker Desktop
+- ✅ Git Bash
+- ✅ Java 17 (für Android-Entwicklung)
+- ✅ Virtuelle Umgebung (.venv)
+- ✅ Konfigurationsdatei (.env)
+
+**Schritt 2: System starten**
+```powershell
+PowerShell -ExecutionPolicy Bypass -File start.ps1
+```
+
+Fertig! Backend verfügbar unter: `https://localhost`
+
+### Unter Linux/macOS
+
+**Schritt 1: Alles installieren** (nur einmal)
+```bash
+bash setup.sh
+```
+
+**Schritt 2: System starten**
+```bash
+bash start.sh
+```
+
+Fertig! Backend verfügbar unter: `https://localhost`
+
+## Tägliche Befehle
+
+**Windows:**
+```powershell
+# Live-Logs anzeigen
+PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
+
+# System stoppen
+PowerShell -ExecutionPolicy Bypass -File start.ps1 down
+
+# System neu starten
+PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
+```
+
+**Linux/macOS:**
+```bash
+# Live-Logs anzeigen
+bash start.sh logs
+
+# System stoppen
+bash start.sh down
+
+# System neu starten
+bash start.sh restart
+```
+
 ### App verwenden
 
 1. Öffnen Sie AMEFA auf Ihrem Telefon

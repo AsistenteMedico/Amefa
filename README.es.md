@@ -28,56 +28,69 @@ Y obtienes información médica inmediata **de forma privada y segura**.
 ✅ **Topología flexible** - Backend local o backend remoto
 ✅ **Disponible 24/7** - Funciona siempre mientras el backend esté activo  
 
-## Instalación Rápida (Sin Experiencia Técnica)
+## Instalación Rápida - Solo 2 Comandos!
 
 ### En Windows
 
-1. **Descargar el proyecto**
-   - Pide el archivo `AMEFA.zip` a tu responsable técnico
-   - O descarga desde GitHub como ZIP
+**Paso 1: Instalar todo** (solo una vez)
+```powershell
+PowerShell -ExecutionPolicy Bypass -File setup.ps1
+```
 
-2. **Extraer en tu PC**
-   - Botón derecho → Extraer todo
-   - Elige una carpeta (ej: `C:\AMEFA`)
+Esto instala automáticamente:
+- ✅ Python 3.9+
+- ✅ Docker Desktop
+- ✅ Git Bash
+- ✅ Java 17 (para desarrollo Android)
+- ✅ Entorno virtual (.venv)
+- ✅ Archivo de configuración (.env)
 
-3. **Ejecutar instalación**
-   - Abre la carpeta extraída
-   - Busca la carpeta `scripts`
-   - Abre `setup.bat` con doble clic
-   - Espera a que termine
+**Paso 2: Arrancar el sistema**
+```powershell
+PowerShell -ExecutionPolicy Bypass -File start.ps1
+```
 
-4. **Iniciar el sistema**
-   - Abre `run_backend.bat` con doble clic
-   - Espera 1-2 minutos a que arranque
-
-5. **Verificar que funciona**
-   - Abre navegador: `https://localhost/health`
-   - Si ves `{"status":"ok"}`, todo funciona ✅
+Listo! El backend estará disponible en: `https://localhost`
 
 ### En Linux/macOS
 
+**Paso 1: Instalar todo** (solo una vez)
 ```bash
-# Descargar
-git clone https://github.com/joseangelalvarez/healthcare-device-platform AMEFA
-cd AMEFA
-
-# Instalar
-bash scripts/setup.sh
-
-# Ejecutar
-bash scripts/run_backend.sh
+bash setup.sh
 ```
 
-## Botones de Uso Diario
+**Paso 2: Arrancar el sistema**
+```bash
+bash start.sh
+```
 
-**En Windows, estas son tus herramientas principales:**
+Listo! El backend estará disponible en: `https://localhost`
 
-| Archivo | Qué hace |
-|---------|----------|
-| `run_backend.bat` | Inicia el sistema |
-| `stop_backend.bat` | Detiene el sistema |
-| `restart_backend.bat` | Reinicia si algo falla |
-| `view_logs.bat` | Ve qué está pasando |
+## Comandos de Uso Diario
+
+**Windows:**
+```powershell
+# Ver logs en directo
+PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
+
+# Detener el sistema
+PowerShell -ExecutionPolicy Bypass -File start.ps1 down
+
+# Reiniciar el sistema
+PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
+```
+
+**Linux/macOS:**
+```bash
+# Ver logs en directo
+bash start.sh logs
+
+# Detener el sistema
+bash start.sh down
+
+# Reiniciar el sistema
+bash start.sh restart
+```
 
 Simplemente abre con **doble clic** los que necesites.
 

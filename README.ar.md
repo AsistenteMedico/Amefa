@@ -174,7 +174,69 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 
 **ملاحظة:** قد يحذرك هاتفك من مصادر غير معروفة.
 انتقل إلى الإعدادات > الأمان وقم بتفعيل "التطبيقات غير المعروفة".
+## التثبيت السريع - أمرين فقط!
 
+### على ويندوز
+
+**الخطوة 1: تثبيت كل شيء** (مرة واحدة فقط)
+```powershell
+PowerShell -ExecutionPolicy Bypass -File setup.ps1
+```
+
+هذا يثبت تلقائيًا:
+- ✅ Python 3.9+
+- ✅ Docker Desktop
+- ✅ Git Bash
+- ✅ Java 17 (لتطوير Android)
+- ✅ بيئة افتراضية (.venv)
+- ✅ ملف التكوين (.env)
+
+**الخطوة 2: بدء النظام**
+```powershell
+PowerShell -ExecutionPolicy Bypass -File start.ps1
+```
+
+تم! الخادم الخلفي متاح على: `https://localhost`
+
+### على Linux/macOS
+
+**الخطوة 1: تثبيت كل شيء** (مرة واحدة فقط)
+```bash
+bash setup.sh
+```
+
+**الخطوة 2: بدء النظام**
+```bash
+bash start.sh
+```
+
+تم! الخادم الخلفي متاح على: `https://localhost`
+
+## أوامر الاستخدام اليومي
+
+**ويندوز:**
+```powershell
+# عرض السجلات الحية
+PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
+
+# إيقاف النظام
+PowerShell -ExecutionPolicy Bypass -File start.ps1 down
+
+# إعادة تشغيل النظام
+PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
+```
+
+**Linux/macOS:**
+```bash
+# عرض السجلات الحية
+bash start.sh logs
+
+# إيقاف النظام
+bash start.sh down
+
+# إعادة تشغيل النظام
+bash start.sh restart
+```
 ### استخدام التطبيق
 
 1. افتح AMEFA على هاتفك

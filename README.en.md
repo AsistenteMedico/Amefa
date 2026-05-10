@@ -28,56 +28,69 @@ All **private, secure, and locally networked**.
 ✅ **Flexible topology** - Local backend or remote backend
 ✅ **24/7 Available** - Always ready while backend is running  
 
-## Quick Installation (No Technical Experience)
+## Quick Installation - Just 2 Commands!
 
 ### On Windows
 
-1. **Download the project**
-   - Ask your technical contact for `AMEFA.zip`
-   - Or download from GitHub as ZIP
+**Step 1: Install everything** (only once)
+```powershell
+PowerShell -ExecutionPolicy Bypass -File setup.ps1
+```
 
-2. **Extract on your PC**
-   - Right-click → Extract All
-   - Choose a folder (example: `C:\AMEFA`)
+This automatically installs:
+- ✅ Python 3.9+
+- ✅ Docker Desktop
+- ✅ Git Bash
+- ✅ Java 17 (for Android development)
+- ✅ Virtual environment (.venv)
+- ✅ Configuration file (.env)
 
-3. **Run installation**
-   - Open the extracted folder
-   - Find the `scripts` folder
-   - Double-click `setup.bat`
-   - Wait for it to finish
+**Step 2: Start the system**
+```powershell
+PowerShell -ExecutionPolicy Bypass -File start.ps1
+```
 
-4. **Start the system**
-   - Double-click `run_backend.bat`
-   - Wait 1-2 minutes to start
-
-5. **Verify it works**
-   - Open browser: `https://localhost/health`
-   - If you see `{"status":"ok"}`, it works ✅
+Done! Backend is available at: `https://localhost`
 
 ### On Linux/macOS
 
+**Step 1: Install everything** (only once)
 ```bash
-# Download
-git clone https://github.com/joseangelalvarez/healthcare-device-platform AMEFA
-cd AMEFA
-
-# Install
-bash scripts/setup.sh
-
-# Run
-bash scripts/run_backend.sh
+bash setup.sh
 ```
 
-## Daily Use Tools
+**Step 2: Start the system**
+```bash
+bash start.sh
+```
 
-**On Windows, these are your main tools:**
+Done! Backend is available at: `https://localhost`
 
-| File | What it does |
-|------|-------------|
-| `run_backend.bat` | Start the system |
-| `stop_backend.bat` | Stop the system |
-| `restart_backend.bat` | Restart if something fails |
-| `view_logs.bat` | See what's happening |
+## Daily Use Commands
+
+**Windows:**
+```powershell
+# View live logs
+PowerShell -ExecutionPolicy Bypass -File start.ps1 logs
+
+# Stop the system
+PowerShell -ExecutionPolicy Bypass -File start.ps1 down
+
+# Restart the system
+PowerShell -ExecutionPolicy Bypass -File start.ps1 restart
+```
+
+**Linux/macOS:**
+```bash
+# View live logs
+bash start.sh logs
+
+# Stop the system
+bash start.sh down
+
+# Restart the system
+bash start.sh restart
+```
 
 Simply **double-click** any of these.
 
