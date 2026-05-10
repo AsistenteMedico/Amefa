@@ -1,0 +1,185 @@
+# AMEFA - Assistant Médical Familial
+
+## Qu'est-ce qu'AMEFA ?
+
+AMEFA est un système de consultation médicale intelligent qui fonctionne sans internet. Vous pouvez :
+- 🗣️ **Parler** de vos symptômes
+- 📸 **Photographier** des conditions de peau, médicaments ou prescriptions
+- 👂 **Écouter** les recommandations médicales
+
+Tout **privé, sécurisé et hors ligne**.
+
+## Fonctionnalités
+
+✅ **Consultation par voix** - Parlez naturellement  
+✅ **Consultation par image** - Montrez vos symptômes  
+✅ **Réponse vocale** - Écoutez les recommandations  
+✅ **Hors ligne** - Fonctionne sans internet  
+✅ **Privé** - Vos données restent sur l'appareil  
+✅ **Disponible 24h/24** - Toujours prêt  
+
+## Installation Rapide (Sans Expérience Technique)
+
+### Sur Windows
+
+1. **Télécharger le projet**
+   - Demandez `AMEFA.zip` à votre contact technique
+   - Ou téléchargez de GitHub en ZIP
+
+2. **Extraire sur votre PC**
+   - Clic droit → Extraire tout
+   - Choisissez un dossier (ex : `C:\AMEFA`)
+
+3. **Lancer l'installation**
+   - Ouvrez le dossier extrait
+   - Trouvez le dossier `scripts`
+   - Double-cliquez `setup.bat`
+   - Attendez la fin
+
+4. **Démarrer le système**
+   - Double-cliquez `run_backend.bat`
+   - Attendez 1-2 minutes
+
+5. **Vérifier que ça marche**
+   - Ouvrez un navigateur : `https://localhost/health`
+   - Si vous voyez `{"status":"ok"}`, c'est bon ✅
+
+### Sur Linux/macOS
+
+```bash
+# Télécharger
+git clone https://github.com/joseangelalvarez/healthcare-device-platform AMEFA
+cd AMEFA
+
+# Installer
+bash scripts/setup.sh
+
+# Lancer
+bash scripts/run_backend.sh
+```
+
+## Outils d'Utilisation Quotidienne
+
+**Sur Windows, voici vos outils principaux :**
+
+| Fichier | Fonction |
+|---------|----------|
+| `run_backend.bat` | Démarrer le système |
+| `stop_backend.bat` | Arrêter le système |
+| `restart_backend.bat` | Redémarrer si problème |
+| `view_logs.bat` | Voir ce qui se passe |
+
+Simplement **double-cliquez** sur ceux dont vous avez besoin.
+
+## Installer sur Android (Optionnel)
+
+AMEFA inclut une application Android pour consulter depuis votre téléphone :
+
+```bash
+# Depuis le dossier racine du projet :
+scripts\build_android_apk.bat     # Windows
+scripts/build_android_apk.sh      # Linux/macOS
+```
+
+L'APK apparaîtra dans :
+```
+android_client/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Ensuite, installez-le sur votre téléphone.
+
+## Configuration du Matériel (Optionnel)
+
+Si vous voulez utiliser l'appareil physique :
+
+### Composants Nécessaires
+- 1x ESP32-S3 (carte principale)
+- 1x Microphone INMP441 (enregistrement vocal)
+- 1x Amplificateur MAX98357A (réponses audio)
+- 1x Haut-parleur 3W (sortie audio)
+- 1x Caméra OV2640 (optionnelle, pour photos)
+
+### Schéma de Câblage
+
+**Microphone INMP441 :**
+```
+INMP441 VDD  → ESP32 3V3
+INMP441 GND  → ESP32 GND
+INMP441 WS   → ESP32 GPIO41
+INMP441 SCK  → ESP32 GPIO42
+INMP441 SD   → ESP32 GPIO40
+```
+
+**Amplificateur MAX98357A :**
+```
+MAX98357A VIN   → 5V
+MAX98357A GND   → GND
+MAX98357A BCLK  → ESP32 GPIO38
+MAX98357A LRC   → ESP32 GPIO39
+MAX98357A DIN   → ESP32 GPIO37
+Haut-parleur → SPK+ et SPK- du MAX98357A
+```
+
+## Premier Test Complet
+
+### 1. Backend fonctionne
+```bash
+curl -k https://localhost/health
+# Doit répondre : {"status":"ok"}
+```
+
+### 2. Connecter ESP32 (si vous en avez un)
+- Connectez ESP32 via USB
+- Ouvrez le dossier `esp32_firmware`
+- Installez l'extension PlatformIO dans VS Code
+- Éditez `esp32_firmware/include/user_config.h` :
+  ```c
+  #define WIFI_SSID "votre_wifi"
+  #define WIFI_PASSWORD "votre_motdepasse"
+  #define BACKEND_BASE_URL "https://votre_ip:8000"
+  ```
+- Cliquez Build → Upload
+
+### 3. Faire une consultation
+- Appuyez sur le bouton ESP32
+- Parlez près du microphone
+- Attendez la réponse
+
+## Problèmes Courants
+
+| Problème | Solution |
+|----------|----------|
+| "Ports 80/443 utilisés" | Un autre programme les utilise. Fermez Docker ou IIS |
+| "Impossible de se connecter au backend" | Vérifiez que le backend tourne (`run_backend.bat`) |
+| "Pas de son du haut-parleur" | Vérifiez les connexions MAX98357A |
+| "Première exécution lente" | Normal - téléchargement des composants IA (5-10 min) |
+
+## Avertissement de Sécurité
+
+⚠️ **AMEFA aide mais ne remplace PAS les médecins professionnels.**
+
+En cas d'urgence, appelez l'ambulance : **15 ou votre numéro d'urgence local.**
+
+## Obtenir de l'Aide
+
+1. Lisez les journaux : `view_logs.bat`
+2. Consultez la documentation : dossier `docs/`
+3. Ouvrez un "Issue" sur GitHub en décrivant votre problème
+4. Contactez l'équipe technique de votre institution
+
+## Licence
+
+AMEFA est un logiciel open-source sous licence MIT.
+Vous pouvez l'utiliser, le modifier et le distribuer librement.
+
+## Prochaine Étape
+
+Maintenant, lancez :
+```bash
+scripts/run_backend.bat    # Windows
+scripts/run_backend.sh     # Linux/macOS
+```
+
+Et ouvrez dans votre navigateur : **https://localhost/health**
+
+Votre système est prêt ! 🎉
