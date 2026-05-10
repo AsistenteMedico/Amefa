@@ -162,6 +162,9 @@ app/build/outputs/apk/debug/app-debug.apk
 ```bash
 # Connect phone via USB in developer mode
 adb install android_client/app/build/outputs/apk/debug/app-debug.apk
+```
+
+**Method 2: Manual (Easier)**
 1. Copy `app-debug.apk` to your phone
 2. Open Files app on phone
 3. Find and tap the APK file
@@ -170,6 +173,15 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 
 **Note:** Your phone may warn about unknown sources.
 Go to Settings > Security and enable "Unknown apps".
+
+### Using the App
+
+1. Open AMEFA on your phone
+2. Choose mode: **Audio** (microphone) or **Image** (photo)
+3. **Audio**: Press "Record" button → speak 4 seconds
+4. **Image**: Select photo → ask question → submit
+5. Wait for response on screen
+6. Optionally listen via audio (tap speaker icon)
 
 ## Hardware Setup (Optional)
 
@@ -185,6 +197,9 @@ If you want to use the physical device:
 ### Wiring Diagram
 
 **Microphone INMP441:**
+```
+INMP441 VDD  → ESP32 3V3
+INMP441 GND  → ESP32 GND
 INMP441 WS   → ESP32 GPIO41
 INMP441 SCK  → ESP32 GPIO42
 INMP441 SD   → ESP32 GPIO40

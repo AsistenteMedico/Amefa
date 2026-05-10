@@ -159,6 +159,9 @@ cd android_client
 
 El APK se genera en:
 ```
+app/build/outputs/apk/debug/app-debug.apk
+```
+
 **Solución de problemas:**
 - **Error "sdkmanager not found"**: Necesitas descargar Android SDK desde https://developer.android.com/studio/command-line
 - **Error "java not found"**: Instala JDK 17 desde https://adoptium.net/
@@ -182,6 +185,9 @@ adb install android_client/app/build/outputs/apk/debug/app-debug.apk
 **Nota:** Es posible que el teléfono avise que no confía en la fuente.
 Ve a Configuración > Seguridad y marca "Aplicaciones desconocidas".
 
+### Usar la App
+
+1. Abre AMEFA en tu teléfono
 2. Elige modo: **Audio** (micrófono) o **Imagen** (foto)
 3. **Audio**: Presiona botón "Record" → habla 4 segundos
 4. **Imagen**: Selecciona foto → escribe pregunta → "Submit"
@@ -211,7 +217,9 @@ Si quieres usar el dispositivo físico (no solo backend):
 ### Conexiones
 
 **Micrófono INMP441:**
-### Compilar el APK
+```
+INMP441 VDD  → ESP32 3V3
+INMP441 GND  → ESP32 GND
 INMP441 WS   → ESP32 GPIO41
 INMP441 SCK  → ESP32 GPIO42
 INMP441 SD   → ESP32 GPIO40
@@ -229,6 +237,9 @@ Altavoz → SPK+ y SPK- del MAX98357A
 
 ## Primera Prueba Completa
 
+### 1. Backend funciona
+```bash
+curl -k https://localhost/health
 # Debe responder: {"status":"ok"}
 ```
 
