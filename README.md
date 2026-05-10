@@ -173,8 +173,8 @@ curl -fsSL https://get.docker.com | sh
 Paso 4. Descargar el proyecto
 
 ```bash
-git clone https://github.com/joseangelalvarez/healthcare-device-platform
-cd healthcare-device-platform
+git clone https://github.com/joseangelalvarez/healthcare-device-platform AMEFA
+cd AMEFA
 ```
 
 Paso 5. Configurar con asistente
@@ -466,7 +466,7 @@ Este apartado explica, paso a paso, como comprobar el sistema sin conocimientos 
 ### 14.1 Antes de empezar
 
 Necesitas:
-1. Estar en la carpeta del proyecto `healthcare-device-platform`.
+1. Estar en la carpeta del proyecto `AMEFA`.
 2. Tener Python y dependencias del backend instaladas.
 3. (Opcional para firmware) Tener PlatformIO CLI instalado.
 4. (Opcional para integracion completa) Tener archivo `.env` configurado.

@@ -25,7 +25,7 @@ Objetivo: crear un monorepo completamente funcional, ejecutable, testeable y lis
 
 Estructura esperada:
 
-/healthcare-device-platform/
+/AMEFA/
 |- esp32_firmware/
 |  |- platformio.ini
 |  |- src/
