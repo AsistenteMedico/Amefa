@@ -1,19 +1,26 @@
 package com.healthcare.android.viewmodel
 
-import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import android.net.ConnectivityManager
+import android.media.MediaPlayer
 import android.net.Uri
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.healthcare.android.data.ApiClientManager
 import com.healthcare.android.data.ConsultRepository
+import com.healthcare.android.data.ImageCompressor
+import com.healthcare.android.data.NetworkStateProvider
 import com.healthcare.android.data.SettingsRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.ByteArrayOutputStream
 
 sealed class ConsultMode {
@@ -24,29 +31,31 @@ sealed class ConsultMode {
 data class ConsultUiState(
     val selectedMode: ConsultMode = ConsultMode.Audio,
     val isRecording: Boolean = false,
+    val recordingDurationMs: Int = 4000,
+    val recordingSecondsRemaining: Int = 0,
     val selectedImageUri: Uri? = null,
     val imageQuestion: String = "",
     val isLoading: Boolean = false,
     val consultResponse: String = "",
     val errorMessage: String? = null,
-    val cameraPermissionGranted: Boolean = false,
     val microPermissionGranted: Boolean = false
 )
 
 class ConsultViewModel(
-    private val context: Context,
     private val repository: ConsultRepository,
-    private val deviceId: String
+    private val settingsRepository: SettingsRepository,
+    private val networkStateProvider: NetworkStateProvider,
+    private val imageCompressor: ImageCompressor,
+    private val apiClientManager: ApiClientManager
 ) : ViewModel() {
-
-    private val settingsRepository = SettingsRepository(context)
 
     private val _uiState = mutableStateOf(ConsultUiState())
     val uiState: State<ConsultUiState> = _uiState
 
     private var audioRecorder: AudioRecord? = null
-    private var recordingThread: Thread? = null
     private var audioData: ByteArray? = null
+    private var recordingTimerJob: Job? = null
+    private var ttsPlayer: MediaPlayer? = null
 
     fun selectMode(mode: ConsultMode) {
         _uiState.value = _uiState.value.copy(selectedMode = mode)
@@ -56,8 +65,11 @@ class ConsultViewModel(
         _uiState.value = _uiState.value.copy(microPermissionGranted = granted)
     }
 
-    fun setCameraPermission(granted: Boolean) {
-        _uiState.value = _uiState.value.copy(cameraPermissionGranted = granted)
+    fun syncConfiguration() {
+        _uiState.value = _uiState.value.copy(
+            recordingDurationMs = settingsRepository.getRecordingDurationMs()
+        )
+        apiClientManager.invalidate()
     }
 
     fun setSelectedImage(uri: Uri) {
@@ -68,30 +80,43 @@ class ConsultViewModel(
         _uiState.value = _uiState.value.copy(imageQuestion = question)
     }
 
-    fun isWiFiAvailable(): Boolean {
-        val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = connectivityManager.activeNetwork
-        return network != null
+    fun clearResponse() {
+        _uiState.value = _uiState.value.copy(
+            consultResponse = "",
+            errorMessage = null
+        )
+    }
+
+    fun isNetworkAvailable(): Boolean {
+        return networkStateProvider.isNetworkAvailable()
     }
 
     fun startAudioRecording() {
-        if (!isWiFiAvailable()) {
+        if (!isNetworkAvailable()) {
             _uiState.value = _uiState.value.copy(
-                errorMessage = "WiFi is required for audio consultation"
+                errorMessage = "A network connection is required for audio consultation"
             )
             return
         }
 
-        _uiState.value = _uiState.value.copy(isRecording = true, errorMessage = null)
-        
-        recordingThread = Thread {
+        val recordingDuration = settingsRepository.getRecordingDurationMs()
+        clearResponse()
+        _uiState.value = _uiState.value.copy(
+            isRecording = true,
+            errorMessage = null,
+            recordingDurationMs = recordingDuration,
+            recordingSecondsRemaining = (recordingDuration / 1000).coerceAtLeast(1)
+        )
+
+        startRecordingTimer(recordingDuration)
+
+        viewModelScope.launch(Dispatchers.IO) {
             try {
-                // Configurar grabación de audio
                 val sampleRate = 16000
                 val channelConfig = android.media.AudioFormat.CHANNEL_IN_MONO
                 val audioFormat = android.media.AudioFormat.ENCODING_PCM_16BIT
                 val bufferSize = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat)
-                
+
                 audioRecorder = AudioRecord(
                     MediaRecorder.AudioSource.MIC,
                     sampleRate,
@@ -99,43 +124,47 @@ class ConsultViewModel(
                     audioFormat,
                     bufferSize
                 )
-                
+
                 audioRecorder?.startRecording()
-                
+
                 val audioBuffer = ByteArray(bufferSize)
                 val output = ByteArrayOutputStream()
-                val recordingDuration = settingsRepository.getRecordingDurationMs() // Read from settings
                 val startTime = System.currentTimeMillis()
-                
-                while (System.currentTimeMillis() - startTime < recordingDuration) {
+
+                while (isActive && System.currentTimeMillis() - startTime < recordingDuration) {
                     val read = audioRecorder?.read(audioBuffer, 0, bufferSize) ?: 0
                     if (read > 0) {
                         output.write(audioBuffer, 0, read)
                     }
                 }
-                
+
                 audioRecorder?.stop()
                 audioRecorder?.release()
-                
+                audioRecorder = null
+
                 audioData = output.toByteArray()
                 output.close()
-                
-                _uiState.value = _uiState.value.copy(isRecording = false)
+
+                withContext(Dispatchers.Main) {
+                    _uiState.value = _uiState.value.copy(isRecording = false, recordingSecondsRemaining = 0)
+                }
                 submitAudioConsult()
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isRecording = false,
-                    errorMessage = "Recording error: ${e.message}"
-                )
+                withContext(Dispatchers.Main) {
+                    _uiState.value = _uiState.value.copy(
+                        isRecording = false,
+                        recordingSecondsRemaining = 0,
+                        errorMessage = "Recording error: ${e.message}"
+                    )
+                }
             }
         }
-        recordingThread?.start()
     }
 
     fun submitAudioConsult() {
-        if (!isWiFiAvailable()) {
+        if (!isNetworkAvailable()) {
             _uiState.value = _uiState.value.copy(
-                errorMessage = "WiFi is required for audio consultation"
+                errorMessage = "A network connection is required for audio consultation"
             )
             return
         }
@@ -143,7 +172,8 @@ class ConsultViewModel(
         val audio = audioData ?: return
         
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            clearResponse()
+            _uiState.value = _uiState.value.copy(isLoading = true)
             try {
                 val result = repository.submitAudioConsult(audio)
                 _uiState.value = _uiState.value.copy(
@@ -162,9 +192,9 @@ class ConsultViewModel(
     }
 
     fun submitImageConsultWithUri() {
-        if (!isWiFiAvailable()) {
+        if (!isNetworkAvailable()) {
             _uiState.value = _uiState.value.copy(
-                errorMessage = "WiFi is required for image consultation"
+                errorMessage = "A network connection is required for image consultation"
             )
             return
         }
@@ -180,9 +210,10 @@ class ConsultViewModel(
         }
 
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            clearResponse()
+            _uiState.value = _uiState.value.copy(isLoading = true)
             try {
-                val imageBytes = compressImageFromUri(imageUri)
+                val imageBytes = imageCompressor.compress(imageUri)
                 val result = repository.submitImageConsult(question, imageBytes)
                 _uiState.value = _uiState.value.copy(
                     consultResponse = result.response ?: "Image consultation submitted",
@@ -199,39 +230,71 @@ class ConsultViewModel(
         }
     }
 
-    private fun compressImageFromUri(uri: Uri): ByteArray {
-        return try {
-            val inputStream = context.contentResolver.openInputStream(uri) ?: return ByteArray(0)
-            val bitmap = BitmapFactory.decodeStream(inputStream)
-            inputStream.close()
-
-            val outputStream = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 75, outputStream)
-            
-            return outputStream.toByteArray()
-        } catch (e: Exception) {
-            _uiState.value = _uiState.value.copy(
-                errorMessage = "Failed to process image: ${e.message}"
-            )
-            ByteArray(0)
-        }
-    }
-
     private fun fetchTTSAudio(consultId: String) {
         viewModelScope.launch {
             try {
                 val audioBytes = repository.getTTSAudio(consultId)
-                // Aquí se reproduciría el audio si está disponible
-                // TODO: Implementar reproducción de TTS
+                playTtsAudio(audioBytes)
             } catch (e: Exception) {
                 // TTS opcional, no fallar si no está disponible
             }
         }
     }
 
+    private fun playTtsAudio(audioBytes: ByteArray) {
+        viewModelScope.launch(Dispatchers.Main) {
+            try {
+                ttsPlayer?.stop()
+                ttsPlayer?.release()
+                ttsPlayer = null
+
+                val tempFile = File.createTempFile("amefa_tts_", ".wav")
+                tempFile.writeBytes(audioBytes)
+
+                ttsPlayer = MediaPlayer().apply {
+                    setDataSource(tempFile.absolutePath)
+                    setOnCompletionListener {
+                        runCatching { tempFile.delete() }
+                        release()
+                        ttsPlayer = null
+                    }
+                    setOnErrorListener { player, _, _ ->
+                        runCatching { tempFile.delete() }
+                        player.release()
+                        ttsPlayer = null
+                        true
+                    }
+                    prepare()
+                    start()
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    errorMessage = "TTS playback failed: ${e.message}"
+                )
+            }
+        }
+    }
+
+    private fun startRecordingTimer(durationMs: Int) {
+        recordingTimerJob?.cancel()
+        recordingTimerJob = viewModelScope.launch {
+            val totalSeconds = (durationMs / 1000).coerceAtLeast(1)
+            for (remainingSeconds in totalSeconds downTo 1) {
+                _uiState.value = _uiState.value.copy(recordingSecondsRemaining = remainingSeconds)
+                delay(1000)
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        runCatching {
+            audioRecorder?.stop()
+        }
         audioRecorder?.release()
-        recordingThread?.interrupt()
+        audioRecorder = null
+        recordingTimerJob?.cancel()
+        ttsPlayer?.release()
+        ttsPlayer = null
     }
 }

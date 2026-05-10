@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 
 class SettingsRepository(context: Context) {
     private val sharedPreferences: SharedPreferences =
-        context.getSharedPreferences("amefa_settings", Context.MODE_PRIVATE)
+        SecurePreferences.create(context.applicationContext, "amefa_settings")
 
     companion object {
         private const val KEY_BACKEND_URL = "backend_url"
@@ -13,9 +13,9 @@ class SettingsRepository(context: Context) {
         private const val KEY_USE_HTTPS = "use_https"
         private const val KEY_RECORDING_DURATION_MS = "recording_duration_ms"
         
-        private const val DEFAULT_BACKEND_URL = "localhost"
+        private const val DEFAULT_BACKEND_URL = "10.0.2.2"
         private const val DEFAULT_BACKEND_PORT = "8000"
-        private const val DEFAULT_USE_HTTPS = false
+        private const val DEFAULT_USE_HTTPS = true
         private const val DEFAULT_RECORDING_DURATION_MS = 4000
     }
 
@@ -82,6 +82,6 @@ class SettingsRepository(context: Context) {
 
     // Check if configured
     fun isConfigured(): Boolean {
-        return sharedPreferences.contains(KEY_BACKEND_URL)
+        return sharedPreferences.contains(KEY_BACKEND_URL) || sharedPreferences.contains(KEY_BACKEND_PORT)
     }
 }

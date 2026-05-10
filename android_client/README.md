@@ -19,9 +19,9 @@ Cliente Android nativo para AMEFA (Asistente Médico de Familia).
 - Verificar instalación: `java -version`
 
 ### 2. Android SDK Command-line Tools
-**Requisito CRÍTICO para compilar**
+**Requisito CRITICO para compilar**
 
-Este es el requisito más importante. El script de compilación necesita que `sdkmanager` esté disponible en tu PATH del sistema.
+En Windows ya no necesitas preparar Gradle manualmente. El script `scripts\build_android_apk.bat` detecta Java, valida Android SDK, descarga Android Command-line Tools si falta `sdkmanager`, instala los componentes requeridos y repara el Gradle wrapper si esta dañado.
 
 **Instalación:**
 1. Descargar desde: https://developer.android.com/studio/command-line
@@ -38,10 +38,11 @@ sdkmanager --version
 # Si sale un error, sdkmanager no está en PATH
 ```
 
-Una vez que `sdkmanager` esté en PATH, el script `build_android_apk.bat` (Windows) o `build_android_apk.sh` (Linux/macOS) funcionará correctamente.
+Una vez que `sdkmanager` este en PATH, el script `build_android_apk.bat` (Windows) o `build_android_apk.sh` (Linux/macOS) funcionara correctamente.
 
 ### 3. Gradle (Incluido)
-- Gradle 8.5 se descarga automáticamente con el proyecto
+- Gradle 8.5 se descarga automaticamente con el proyecto
+- Si `gradle-wrapper.jar` se corrompe, `scripts\build_android_apk.bat` intentara repararlo automaticamente en Windows
 
 ## Requisitos del Proyecto
 

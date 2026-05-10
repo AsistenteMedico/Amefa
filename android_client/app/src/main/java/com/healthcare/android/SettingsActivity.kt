@@ -94,7 +94,7 @@ fun SettingsScreen(
             placeholder = { Text("192.168.1.100 or example.com") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            helperText = "IP address or domain"
+            supportingText = { Text("IP address or domain") }
         )
 
         // Backend Port input
@@ -149,7 +149,7 @@ fun SettingsScreen(
             placeholder = { Text("4000") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            helperText = "Default: 4000 ms (4 seconds)"
+            supportingText = { Text("Default: 4000 ms (4 seconds)") }
         )
 
         // Success message

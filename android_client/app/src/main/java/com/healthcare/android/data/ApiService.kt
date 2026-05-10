@@ -1,5 +1,6 @@
 package com.healthcare.android.data
 
+import okhttp3.ResponseBody
 import retrofit2.http.*
 
 interface ApiService {
@@ -22,5 +23,5 @@ interface ApiService {
     suspend fun getTTS(
         @Header("Authorization") token: String,
         @Path("consultId") consultId: String
-    ): TTSResponse
+    ): ResponseBody
 }

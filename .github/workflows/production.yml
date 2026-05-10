@@ -37,6 +37,21 @@ jobs:
       - name: Run firmware native tests
         run: pio test -e native -d esp32_firmware
 
+      - name: Set up Java for Android
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build and test Android client
+        working-directory: android_client
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
       - name: Build backend image
         run: docker build -f backend/Dockerfile -t healthcare-backend:prod .
 
@@ -54,4 +69,7 @@ jobs:
           script: |
             cd ${{ secrets.PROD_APP_DIR }}
             git pull
-            docker compose -f docker-compose.prod.yml --env-file .env.example up -d --build
+            cat > .env << 'EOF'
+            ${{ secrets.PROD_ENV_FILE }}
+            EOF
+            docker compose -f docker-compose.prod.yml --env-file .env up -d --build

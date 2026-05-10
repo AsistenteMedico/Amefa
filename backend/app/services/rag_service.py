@@ -189,4 +189,58 @@ def _get_rag_docs() -> list[dict[str, str]]:
             "source": "WHO - General health guidance",
             "text": "Las recomendaciones remotas son orientativas y no reemplazan evaluacion clinica presencial cuando existen signos de alarma.",
         },
+        {
+            "id": "symptoms_3",
+            "type": "symptoms",
+            "source": "Mayo Clinic - Respiratory infection guidance",
+            "text": "Dificultad respiratoria progresiva, saturacion baja o dolor toracico asociado a fiebre requieren evaluacion inmediata.",
+        },
+        {
+            "id": "symptoms_4",
+            "type": "symptoms",
+            "source": "NHS - Red flag symptoms",
+            "text": "Debilidad focal subita, alteracion del lenguaje o asimetria facial son signos de alarma neurologica y requieren atencion urgente.",
+        },
+        {
+            "id": "medication_3",
+            "type": "medication",
+            "source": "WHO - Medication safety",
+            "text": "Confirmar dosis, via y frecuencia antes de cada toma reduce errores de medicacion, especialmente en personas mayores.",
+        },
+        {
+            "id": "medication_4",
+            "type": "medication",
+            "source": "CDC - Antibiotic use",
+            "text": "No iniciar ni suspender antibioticos sin evaluacion medica, ya que el uso inadecuado aumenta resistencia bacteriana.",
+        },
+        {
+            "id": "skin_2",
+            "type": "skin",
+            "source": "AAD - Wound and rash red flags",
+            "text": "Erupcion con fiebre, ampollas extensas o compromiso de mucosas requiere valoracion presencial prioritaria.",
+        },
+        {
+            "id": "skin_3",
+            "type": "skin",
+            "source": "NICE - Skin infection triage",
+            "text": "Aumento rapido del area enrojecida o dolor desproporcionado son criterios de posible infeccion complicada.",
+        },
+        {
+            "id": "document_1",
+            "type": "general",
+            "source": "ISMP - Prescription safety",
+            "text": "Cuando una receta es ilegible o incompleta se debe confirmar con profesional sanitario antes de administrar el medicamento.",
+        },
+        {
+            "id": "general_2",
+            "type": "general",
+            "source": "PAHO - Telehealth best practices",
+            "text": "Registrar inicio y evolucion de sintomas con fecha y hora mejora la continuidad asistencial durante consultas remotas.",
+        },
+        {
+            "id": "general_3",
+            "type": "general",
+            "source": "WHO - Patient safety",
+            "text": "Ante empeoramiento clinico rapido o dudas diagnosticas persistentes se recomienda derivacion a evaluacion presencial.",
+        },
     ]

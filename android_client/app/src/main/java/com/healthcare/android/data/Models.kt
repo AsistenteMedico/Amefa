@@ -11,7 +11,8 @@ data class AuthRequest(
 @Serializable
 data class AuthResponse(
     val access_token: String,
-    val token_type: String
+    val token_type: String,
+    val expires_in: Long? = null
 )
 
 @Serializable
@@ -39,10 +40,4 @@ data class ConsultResult(
     val status: String,
     val response: String? = null,
     val error: String? = null
-)
-
-@Serializable
-data class TTSResponse(
-    val audio_base64: String,
-    val duration_ms: Int
 )

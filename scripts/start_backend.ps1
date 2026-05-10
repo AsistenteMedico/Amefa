@@ -1,22 +1,74 @@
 # Start backend with Docker Compose
-# This script handles the bash execution properly in PowerShell
+# This script automatically creates .venv and .env if they don't exist
+# Usage: PowerShell -ExecutionPolicy Bypass -File scripts\start_backend.ps1 [up|down|logs|restart]
 
 param(
     [string]$Command = "up"
 )
 
+$ErrorActionPreference = "Stop"
 $BashPath = "C:\Program Files\Git\bin\bash.exe"
 $ScriptPath = "scripts/run_backend.sh"
 
-# Verify .env exists
+Write-Host ""
+Write-Host "╔════════════════════════════════════════════════════════════════╗" -ForegroundColor Cyan
+Write-Host "║         Healthcare Backend - Automatic Setup                   ║" -ForegroundColor Cyan
+Write-Host "╚════════════════════════════════════════════════════════════════╝" -ForegroundColor Cyan
+Write-Host ""
+
+# ── Step 1: Create .env if it doesn't exist ─────────────────────────────────────
 if (-not (Test-Path ".env")) {
-    Write-Host "ERROR: .env file not found!" -ForegroundColor Red
-    Write-Host "Please create .env from .env.example:" -ForegroundColor Yellow
-    Write-Host "  cp .env.example .env" -ForegroundColor Cyan
+    Write-Host "Step 1/3: Creating .env from .env.example..." -ForegroundColor Yellow
+    if (-not (Test-Path ".env.example")) {
+        Write-Host "ERROR: .env.example not found!" -ForegroundColor Red
+        exit 1
+    }
+    Copy-Item ".env.example" ".env"
+    Write-Host "✓ .env created" -ForegroundColor Green
+} else {
+    Write-Host "Step 1/3: .env already exists" -ForegroundColor Green
+}
+
+# ── Step 2: Create .venv if it doesn't exist ────────────────────────────────────
+if (-not (Test-Path ".venv")) {
+    Write-Host "Step 2/3: Creating Python virtual environment..." -ForegroundColor Yellow
+    
+    # Check Python is installed
+    try {
+        $pythonVersion = python --version 2>&1
+        Write-Host "  Using: $pythonVersion" -ForegroundColor Cyan
+    } catch {
+        Write-Host "ERROR: Python not found in PATH" -ForegroundColor Red
+        Write-Host "Install Python 3.9+ from: https://www.python.org/downloads/" -ForegroundColor Yellow
+        Write-Host "Make sure to check 'Add Python to PATH' during installation" -ForegroundColor Yellow
+        exit 1
+    }
+    
+    # Create venv
+    python -m venv .venv
+    Write-Host "✓ Virtual environment created at .venv/" -ForegroundColor Green
+    
+    # Activate and upgrade pip
+    Write-Host "  Upgrading pip..." -ForegroundColor Cyan
+    & .\.venv\Scripts\Activate.ps1
+    python -m pip install --upgrade pip setuptools wheel --quiet
+    Write-Host "✓ Pip upgraded" -ForegroundColor Green
+} else {
+    Write-Host "Step 2/3: .venv already exists" -ForegroundColor Green
+    Write-Host "  Activating virtual environment..." -ForegroundColor Cyan
+    & .\.venv\Scripts\Activate.ps1
+}
+
+# ── Step 3: Start backend ──────────────────────────────────────────────────────
+Write-Host "Step 3/3: Starting backend with command: $Command" -ForegroundColor Yellow
+
+# Verify bash exists
+if (-not (Test-Path $BashPath)) {
+    Write-Host "ERROR: Git Bash not found at: $BashPath" -ForegroundColor Red
+    Write-Host "Install Git for Windows from: https://git-scm.com/download/win" -ForegroundColor Yellow
     exit 1
 }
 
-Write-Host "Starting backend with command: $Command" -ForegroundColor Green
-
-# Execute bash script
+Write-Host ""
 & $BashPath $ScriptPath $Command
+

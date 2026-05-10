@@ -201,6 +201,58 @@ android_client/app/build/outputs/apk/debug/app-debug.apk
 releases/android/AMEFA-android-debug.apk
 ```
 
+### CI/CD hardening (staging/production)
+
+The deploy workflows now use real secret-managed environment files instead of .env.example.
+
+- Staging secret required: STAGING_ENV_FILE
+- Production secret required: PROD_ENV_FILE
+
+Each secret must contain the full .env content (multiline), for example:
+
+```text
+APP_ENV=production
+JWT_SECRET=...
+JWT_PREVIOUS_SECRET=...
+AI_STT_ENABLED=true
+AI_OCR_ENABLED=true
+AI_OCR_ENGINE=easyocr
+AI_RAG_ENABLED=true
+STORAGE_PERSIST=true
+STORAGE_DIR=/srv/storage
+```
+
+The Android app is also built and unit-tested in both workflows with:
+
+```text
+./gradlew testDebugUnitTest assembleDebug
+```
+
+### OCR engine selection (backend)
+
+Backend OCR now supports real engines with runtime selection:
+
+- AI_OCR_ENGINE=easyocr (recommended default)
+- AI_OCR_ENGINE=tesseract
+- AI_OCR_ENGINE=paddle
+
+Optional variables:
+
+- AI_OCR_EASYOCR_LANGS=es,en
+- AI_OCR_TESSERACT_LANG=spa+eng
+
+In Docker production image, Tesseract binaries are installed automatically.
+
+### Persistent storage in production
+
+Production compose now enforces:
+
+- STORAGE_PERSIST=true
+- STORAGE_DIR=/srv/storage
+- Docker volume mount to persist records across restarts
+
+This is configured directly in docker-compose.prod.yml and does not rely on temporary /tmp storage.
+
 ### Install on Phone
 
 **Option 1: Via USB (Easier)**

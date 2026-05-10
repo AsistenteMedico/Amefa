@@ -114,6 +114,9 @@ fun ConsultScreen(
                         text = uiState.consultResponse,
                         style = MaterialTheme.typography.bodyMedium
                     )
+                    TextButton(onClick = { viewModel.clearResponse() }) {
+                        Text("Clear response")
+                    }
                 }
             }
         }
@@ -204,10 +207,18 @@ fun AudioConsultContent(
             )
             
             Text(
-                text = "Press record to capture 4 seconds of audio",
+                text = "Press record to capture ${uiState.recordingDurationMs / 1000} seconds of audio",
                 style = MaterialTheme.typography.bodySmall,
                 fontSize = 12.sp
             )
+
+            if (uiState.isRecording) {
+                Text(
+                    text = "🔴 Recording... ${uiState.recordingSecondsRemaining}s remaining",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
 
             Button(
                 onClick = { viewModel.startAudioRecording() },
@@ -216,11 +227,7 @@ fun AudioConsultContent(
                     .height(50.dp),
                 enabled = !uiState.isRecording && !uiState.isLoading && uiState.microPermissionGranted
             ) {
-                if (uiState.isRecording) {
-                    Text("🔴 Recording...")
-                } else {
-                    Text("🎤 Record")
-                }
+                Text("🎤 Record")
             }
 
             if (!uiState.microPermissionGranted) {
@@ -312,19 +319,11 @@ fun ImageConsultContent(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !uiState.isLoading && 
                          uiState.selectedImageUri != null && 
-                         uiState.imageQuestion.isNotBlank() &&
-                         uiState.cameraPermissionGranted
+                         uiState.imageQuestion.isNotBlank()
             ) {
                 Text("📤 Submit")
             }
 
-            if (!uiState.cameraPermissionGranted) {
-                Text(
-                    text = "Camera/Storage permission required",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
         }
     }
 }

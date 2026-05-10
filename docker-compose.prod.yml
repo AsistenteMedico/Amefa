@@ -11,6 +11,8 @@ services:
       AI_MODEL_CACHE_DIR: /srv/model_cache
       HF_HOME: /srv/model_cache
       XDG_CACHE_HOME: /srv/model_cache
+      STORAGE_PERSIST: "true"
+      STORAGE_DIR: /srv/storage
     expose:
       - "8000"
     read_only: true
@@ -18,6 +20,7 @@ services:
       - /tmp
     volumes:
       - model_cache:/srv/model_cache
+      - storage_data:/srv/storage
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health').read()"]
       interval: 20s
@@ -90,3 +93,4 @@ volumes:
   certbot_www:
   model_cache:
   ollama_data:
+  storage_data:

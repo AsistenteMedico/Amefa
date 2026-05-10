@@ -9,7 +9,7 @@ _log = logging.getLogger(__name__)
 
 
 def extract_text_from_image(raw: bytes, ocr_hint: str | None = None) -> tuple[str, float]:
-    """Extract text using PaddleOCR when enabled, with deterministic fallback."""
+    """Extract text using EasyOCR/Tesseract/PaddleOCR when enabled."""
     if ocr_hint:
         return ocr_hint.strip(), 0.86
 
@@ -18,7 +18,7 @@ def extract_text_from_image(raw: bytes, ocr_hint: str | None = None) -> tuple[st
 
     ai_enabled = os.getenv("AI_OCR_ENABLED", "false").lower() == "true"
     if ai_enabled:
-        text, conf = _extract_with_paddle(raw)
+        text, conf = _extract_with_configured_engine(raw)
         if text:
             return text, conf
 
@@ -29,7 +29,113 @@ def preload_ocr_model() -> None:
     """Warm up OCR model in memory to reduce first-request latency."""
     if os.getenv("AI_OCR_ENABLED", "false").lower() != "true":
         return
-    _get_paddle_ocr()
+    engine = os.getenv("AI_OCR_ENGINE", "easyocr").strip().lower()
+    if engine == "tesseract":
+        _get_tesseract_ready()
+        return
+    if engine == "paddle":
+        _get_paddle_ocr()
+        return
+    _get_easyocr_reader()
+
+
+def _extract_with_configured_engine(raw: bytes) -> tuple[str, float]:
+    engine = os.getenv("AI_OCR_ENGINE", "easyocr").strip().lower()
+    if engine == "tesseract":
+        return _extract_with_tesseract(raw)
+    if engine == "paddle":
+        return _extract_with_paddle(raw)
+
+    # Default and recommended path.
+    text, conf = _extract_with_easyocr(raw)
+    if text:
+        return text, conf
+
+    # Fallback chain for resilience.
+    text, conf = _extract_with_tesseract(raw)
+    if text:
+        return text, conf
+    return _extract_with_paddle(raw)
+
+
+def _extract_with_easyocr(raw: bytes) -> tuple[str, float]:
+    try:
+        import numpy as np
+    except ImportError as exc:
+        _log.error("OCR: EasyOCR requiere numpy: %s", exc)
+        return "", 0.0
+
+    reader = _get_easyocr_reader()
+    if reader is None:
+        _log.error("OCR: no se pudo inicializar EasyOCR")
+        return "", 0.0
+
+    try:
+        with Image.open(BytesIO(raw)) as image:
+            rgb = image.convert("RGB")
+            np_image = np.array(rgb)
+
+        result = reader.readtext(np_image, detail=1, paragraph=False)
+        if not result:
+            return "", 0.10
+
+        texts: list[str] = []
+        scores: list[float] = []
+        for item in result:
+            if len(item) < 3:
+                continue
+            text = str(item[1]).strip()
+            if not text:
+                continue
+            texts.append(text)
+            scores.append(float(item[2]))
+
+        if not texts:
+            return "", 0.10
+
+        merged = " ".join(texts)
+        avg_score = sum(scores) / max(len(scores), 1)
+        return merged, max(0.2, min(avg_score, 0.99))
+    except Exception as exc:
+        _log.warning("OCR: error con EasyOCR: %s", exc, exc_info=True)
+        return "", 0.0
+
+
+def _extract_with_tesseract(raw: bytes) -> tuple[str, float]:
+    try:
+        import pytesseract
+    except ImportError as exc:
+        _log.error("OCR: Tesseract requiere pytesseract: %s", exc)
+        return "", 0.0
+
+    if not _get_tesseract_ready():
+        _log.error("OCR: binario tesseract no disponible en PATH")
+        return "", 0.0
+
+    try:
+        with Image.open(BytesIO(raw)) as image:
+            rgb = image.convert("RGB")
+            lang = os.getenv("AI_OCR_TESSERACT_LANG", "spa+eng")
+            text = pytesseract.image_to_string(rgb, lang=lang).strip()
+            if not text:
+                return "", 0.10
+
+            # Compute a soft confidence from OCR TSV metadata.
+            data = pytesseract.image_to_data(rgb, lang=lang, output_type=pytesseract.Output.DICT)
+            conf_values = []
+            for raw_conf in data.get("conf", []):
+                try:
+                    conf = float(raw_conf)
+                except (TypeError, ValueError):
+                    continue
+                if conf >= 0:
+                    conf_values.append(conf / 100.0)
+
+            avg_score = sum(conf_values) / max(len(conf_values), 1) if conf_values else 0.65
+            return text, max(0.2, min(avg_score, 0.99))
+    except Exception as exc:
+        _log.warning("OCR: error con Tesseract: %s", exc, exc_info=True)
+        return "", 0.0
 
 
 def _extract_with_paddle(raw: bytes) -> tuple[str, float]:
@@ -71,6 +177,34 @@ def _extract_with_paddle(raw: bytes) -> tuple[str, float]:
     except Exception as exc:
         _log.warning("OCR: error durante extraccion de texto: %s", exc, exc_info=True)
         return "", 0.0
+
+
+@lru_cache(maxsize=1)
+def _get_easyocr_reader():
+    try:
+        import easyocr
+
+        languages = os.getenv("AI_OCR_EASYOCR_LANGS", "es,en")
+        langs = [lang.strip() for lang in languages.split(",") if lang.strip()]
+        if not langs:
+            langs = ["es", "en"]
+
+        gpu_enabled = os.getenv("AI_OCR_EASYOCR_GPU", "false").lower() == "true"
+        return easyocr.Reader(langs, gpu=gpu_enabled, verbose=False)
+    except Exception as exc:
+        _log.error("OCR: no se pudo cargar EasyOCR: %s", exc, exc_info=True)
+        return None
+
+
+@lru_cache(maxsize=1)
+def _get_tesseract_ready() -> bool:
+    try:
+        import pytesseract
+
+        pytesseract.get_tesseract_version()
+        return True
+    except Exception:
+        return False
 
 
 @lru_cache(maxsize=1)
