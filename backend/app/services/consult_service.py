@@ -6,9 +6,8 @@ import time
 from backend.app.models.schemas import ConsultAudioPayload, ConsultImagePayload, ConsultResult
 from backend.app.services.guardrails_service import assess_urgency
 from backend.app.services.input_validation import (
-    decode_and_validate_image_base64,
+    decode_validate_and_preprocess_image_base64,
     decode_audio_pcm_base64,
-    preprocess_image_for_ocr,
     validate_audio_max_bytes,
     validate_timestamp,
 )
@@ -240,10 +239,9 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
     # Validate timestamp before processing
     validate_timestamp(payload.timestamp, label="consult_image.timestamp")
     
-    raw_image, width, height = decode_and_validate_image_base64(payload.image_base64)
+    raw_image, width, height, ocr_input = decode_validate_and_preprocess_image_base64(payload.image_base64)
     _observe_input_metric("image", "image_bytes", len(raw_image))
     _observe_input_metric("image", "image_pixels", float(width * height))
-    ocr_input = preprocess_image_for_ocr(raw_image)
 
     if _should_skip_stage(budget, "ocr", _consult_budget_stage_ocr_seconds()):
         _inc_degraded_metric("image", "ocr", "budget")

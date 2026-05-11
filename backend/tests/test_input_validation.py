@@ -1,3 +1,4 @@
+import base64
 import io
 
 import pytest
@@ -5,6 +6,7 @@ from fastapi import HTTPException
 from PIL import Image
 
 from backend.app.services.input_validation import (
+    decode_validate_and_preprocess_image_base64,
     preprocess_image_for_ocr,
     validate_audio_duration_bytes,
     validate_audio_max_bytes,
@@ -81,3 +83,16 @@ def test_preprocess_image_for_ocr_threshold_binary(monkeypatch: pytest.MonkeyPat
     with Image.open(io.BytesIO(out)) as image:
         values = set(image.getdata())
     assert values.issubset({0, 255})
+
+
+def test_decode_validate_and_preprocess_image_base64_returns_dimensions_and_processed() -> None:
+    raw = _make_png(80, 40)
+    image_b64 = base64.b64encode(raw).decode()
+
+    decoded, width, height, processed = decode_validate_and_preprocess_image_base64(image_b64)
+
+    assert decoded == raw
+    assert width == 80
+    assert height == 40
+    assert isinstance(processed, bytes)
+    assert len(processed) > 0

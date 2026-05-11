@@ -36,6 +36,79 @@ def max_image_pixels() -> int:
     return _env_int("AI_INPUT_MAX_IMAGE_PIXELS", 2_000_000)
 
 
+def _validate_image_dimensions(width: int, height: int) -> None:
+    if width > max_image_side_px() or height > max_image_side_px():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "image_base64: resolucion excede el maximo permitido por lado "
+                f"({width}x{height} > {max_image_side_px()} px)"
+            ),
+        )
+
+    pixel_count = width * height
+    if pixel_count > max_image_pixels():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "image_base64: cantidad de pixeles excede el maximo permitido "
+                f"({pixel_count} > {max_image_pixels()})"
+            ),
+        )
+
+
+def _save_preprocessed_image(
+    img: Image.Image,
+    *,
+    width: int,
+    height: int,
+    source_format: str | None,
+) -> bytes:
+    max_side = max_image_side_px()
+    max_pixels = max_image_pixels()
+    use_grayscale = ocr_preprocess_grayscale_enabled()
+    use_autocontrast = ocr_preprocess_autocontrast_enabled()
+    use_threshold = ocr_preprocess_threshold_enabled()
+    threshold_value = ocr_preprocess_threshold_value()
+
+    scale = min(1.0, max_side / max(width, height))
+    pixel_count = width * height
+    if pixel_count > max_pixels:
+        pixel_scale = (max_pixels / float(pixel_count)) ** 0.5
+        scale = min(scale, pixel_scale)
+
+    processed = img
+    if scale < 1.0:
+        resampling = Image.Resampling if hasattr(Image, "Resampling") else Image
+        new_size = (
+            max(1, int(round(width * scale))),
+            max(1, int(round(height * scale))),
+        )
+        processed = img.resize(new_size, resampling.LANCZOS)
+
+    if use_grayscale:
+        processed = processed.convert("L")
+
+    if use_autocontrast:
+        processed = ImageOps.autocontrast(processed)
+
+    if use_threshold:
+        if processed.mode != "L":
+            processed = processed.convert("L")
+        processed = processed.point(lambda p: 255 if p >= threshold_value else 0)
+
+    out = io.BytesIO()
+    save_format = (source_format or "PNG").upper()
+    if save_format not in {"JPEG", "PNG", "WEBP"}:
+        save_format = "PNG"
+
+    if save_format == "JPEG" and processed.mode not in {"L", "RGB"}:
+        processed = processed.convert("RGB")
+
+    processed.save(out, format=save_format)
+    return out.getvalue()
+
+
 def ocr_preprocess_grayscale_enabled() -> bool:
     return os.getenv("AI_OCR_PREPROCESS_GRAYSCALE", "false").lower() == "true"
 
@@ -229,8 +302,7 @@ def decode_and_validate_image_base64(image_base64: str) -> tuple[bytes, int, int
 
     try:
         with Image.open(io.BytesIO(raw)) as img:
-            img.verify()  # Detecta imagen truncada/corrupta.
-        with Image.open(io.BytesIO(raw)) as img:
+            img.load()
             width, height = img.size
     except UnidentifiedImageError:
         raise HTTPException(
@@ -243,73 +315,73 @@ def decode_and_validate_image_base64(image_base64: str) -> tuple[bytes, int, int
             detail="image_base64: imagen corrupta o truncada",
         )
 
-    if width > max_image_side_px() or height > max_image_side_px():
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=(
-                "image_base64: resolucion excede el maximo permitido por lado "
-                f"({width}x{height} > {max_image_side_px()} px)"
-            ),
-        )
-
-    pixel_count = width * height
-    if pixel_count > max_image_pixels():
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=(
-                "image_base64: cantidad de pixeles excede el maximo permitido "
-                f"({pixel_count} > {max_image_pixels()})"
-            ),
-        )
+    _validate_image_dimensions(width, height)
 
     return raw, width, height
 
 
+def decode_validate_and_preprocess_image_base64(image_base64: str) -> tuple[bytes, int, int, bytes]:
+    """Decode, validate and preprocess image in a single open/decode pass."""
+    _validate_base64_no_wrap(image_base64)
+
+    try:
+        raw = base64.b64decode(image_base64, validate=True)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="image_base64: contenido no es Base64 valido",
+        )
+
+    if len(raw) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="image_base64: la imagen decodificada esta vacia",
+        )
+
+    if len(raw) > max_image_bytes():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "image_base64: la imagen excede el tamano maximo permitido "
+                f"({len(raw)} bytes > {max_image_bytes()} bytes)"
+            ),
+        )
+
+    try:
+        with Image.open(io.BytesIO(raw)) as img:
+            img.load()
+            width, height = img.size
+            _validate_image_dimensions(width, height)
+            preprocessed = _save_preprocessed_image(
+                img,
+                width=width,
+                height=height,
+                source_format=img.format,
+            )
+    except UnidentifiedImageError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="image_base64: el contenido no es una imagen reconocible (jpeg/png esperado)",
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="image_base64: imagen corrupta o truncada",
+        )
+
+    return raw, width, height, preprocessed
+
+
 def preprocess_image_for_ocr(raw: bytes) -> bytes:
     """Resize and optionally grayscale images before OCR to cap per-request cost."""
-    max_side = max_image_side_px()
-    max_pixels = max_image_pixels()
-    use_grayscale = ocr_preprocess_grayscale_enabled()
-    use_autocontrast = ocr_preprocess_autocontrast_enabled()
-    use_threshold = ocr_preprocess_threshold_enabled()
-    threshold_value = ocr_preprocess_threshold_value()
-
     with Image.open(io.BytesIO(raw)) as img:
+        img.load()
         width, height = img.size
-        scale = min(1.0, max_side / max(width, height))
-
-        pixel_count = width * height
-        if pixel_count > max_pixels:
-            pixel_scale = (max_pixels / float(pixel_count)) ** 0.5
-            scale = min(scale, pixel_scale)
-
-        processed = img
-        if scale < 1.0:
-            resampling = Image.Resampling if hasattr(Image, "Resampling") else Image
-            new_size = (
-                max(1, int(round(width * scale))),
-                max(1, int(round(height * scale))),
-            )
-            processed = img.resize(new_size, resampling.LANCZOS)
-
-        if use_grayscale:
-            processed = processed.convert("L")
-
-        if use_autocontrast:
-            processed = ImageOps.autocontrast(processed)
-
-        if use_threshold:
-            if processed.mode != "L":
-                processed = processed.convert("L")
-            processed = processed.point(lambda p: 255 if p >= threshold_value else 0)
-
-        out = io.BytesIO()
-        save_format = (img.format or "PNG").upper()
-        if save_format not in {"JPEG", "PNG", "WEBP"}:
-            save_format = "PNG"
-
-        if save_format == "JPEG" and processed.mode not in {"L", "RGB"}:
-            processed = processed.convert("RGB")
-
-        processed.save(out, format=save_format)
-        return out.getvalue()
+        return _save_preprocessed_image(
+            img,
+            width=width,
+            height=height,
+            source_format=img.format,
+        )
