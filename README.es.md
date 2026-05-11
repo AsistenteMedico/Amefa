@@ -122,34 +122,58 @@ setup() {
 }
 
 loop() {
-  // Reconexion WiFi
-  if (!WiFi.isConnected()) {
-    WiFi.reconnect();  // con backoff exponencial
+  wifi.maintain();
+  ensureAuthenticated();
+
+  // 1. Captura de audio (4 s)
+  size_t pcmLen = 0;
+  const uint8_t* pcmData = audio.capture(AUDIO_CAPTURE_MS, pcmLen);
+  audio.end();
+
+  if (!pcmData || pcmLen == 0) {
+    delay(CAPTURE_INTERVAL_MS);
+    return;
   }
-  
-  // Refresca token al 80% de TTL
-  if (api_client.tokenTTL() < 900 * 0.2) {
-    api_client.authenticate(DEVICE_ID);
+
+  // 2. POST /consult/audio
+  uint32_t ts = (uint32_t)(millis() / 1000);
+  ConsultResult consult = api.postConsultAudio(
+      DEVICE_ID, ts, "es", "symptoms", pcmData, pcmLen);
+
+  if (!consult.ok) {
+    handleAuthError(consult.http_code);
+    delay(CAPTURE_INTERVAL_MS);
+    return;
   }
-  
-  // Captura audio (500 ms)
-  audio_capture.capture(buffer, 500);
-  api_client.postAudio(buffer, "habla diagnostico");
-  
-  // Si respuesta contiene "activity_detected"
-  if (response.ai_label == "activity_detected") {
-    camera_capture.capture(jpeg_buffer);
-    api_client.postImage(jpeg_buffer, "analizar foto");
+
+  // 3. Alerta si la consulta es urgente
+  if (strncmp(consult.urgency_level, "emergency", 9) == 0) {
+    blinkAlert(10);
   }
-  
-  // Control servo si se detecta algo
-  if (response.requires_action) {
-    servo_control.setAngle(45);
-    delay(500);
-    servo_control.setAngle(90);
+
+  // 4. GET /consult/{id}/tts y reproduccion de audio
+  if (consult.consult_id[0] != '\0') {
+    TtsResult tts = api.getTTSAudio(consult.consult_id);
+    if (tts.ok && tts.data && tts.len > 44) {
+      playback.play(tts.data + 44, tts.len - 44);
+      free(tts.data);
+    }
   }
-  
-  delay(2000);
+
+  // 5. Captura de imagen adicional y actuacion
+  size_t jpegLen = 0;
+  const uint8_t* jpegData = camera.capture(jpegLen);
+  if (jpegData && jpegLen > 0) {
+    ApiResult imgResult = api.postImage(DEVICE_ID, ts, jpegData, jpegLen);
+    camera.releaseFrame();
+    if (imgResult.ok && strcmp(imgResult.ai_label, "activity_detected") == 0) {
+      servo.setAngle(45);
+      delay(500);
+      servo.setAngle(90);
+    }
+  }
+
+  delay(CAPTURE_INTERVAL_MS);
 }
 ```
 

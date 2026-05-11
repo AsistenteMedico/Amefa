@@ -604,7 +604,7 @@ En Windows, `scripts\build_android_apk.bat` ahora hace la preparacion automatica
 - detecta Android SDK y crea `android_client\local.properties`
 - descarga Android Command-line Tools si el SDK existe pero no trae `sdkmanager`
 - instala `platform-tools`, `platforms;android-34` y `build-tools;34.0.0` si `sdkmanager` ya esta disponible
-- repara `android_client\gradle\wrapper\gradle-wrapper.jar` si esta dañado o incompleto
+- intenta reparar `android_client\gradle\wrapper\gradle-wrapper.jar` si esta dañado o incompleto
 - ejecuta la compilacion del APK sin pedir comandos extra de Gradle
 
 Si solo quieres preparar el entorno sin compilar todavia:

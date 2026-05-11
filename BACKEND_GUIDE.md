@@ -8,13 +8,13 @@ The `.venv` folder is NOT in the repository (it's in `.gitignore` for security).
 
 #### On Windows:
 ```powershell
-cd d:\Ameba
+cd d:\Amefa
 PowerShell -ExecutionPolicy Bypass -File scripts\setup_venv.ps1
 ```
 
 #### On Linux/macOS:
 ```bash
-cd ~/Ameba
+cd ~/Amefa
 bash scripts/setup_venv.sh
 ```
 
@@ -57,37 +57,37 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 #### Start Backend
 ```powershell
-cd d:\Ameba
-PowerShell -ExecutionPolicy Bypass -File scripts\start_backend.ps1 -Command up
+cd d:\Amefa
+start.bat
 ```
 
 #### View Live Logs
 ```powershell
-cd d:\Ameba
+cd d:\Amefa
 docker compose -f docker-compose.prod.yml logs -f backend
 ```
 
 #### View Backend Logs (Last 50 lines)
 ```powershell
-cd d:\Ameba
+cd d:\Amefa
 docker compose -f docker-compose.prod.yml logs backend --tail 50
 ```
 
 #### Check Backend Health
 ```powershell
-cd d:\Ameba
+cd d:\Amefa
 docker compose -f docker-compose.prod.yml ps
 ```
 
 #### Stop Backend
 ```powershell
-cd d:\Ameba
+cd d:\Amefa
 docker compose -f docker-compose.prod.yml down
 ```
 
 #### Restart Backend
 ```powershell
-cd d:\Ameba
+cd d:\Amefa
 docker compose -f docker-compose.prod.yml restart backend
 ```
 
@@ -117,7 +117,7 @@ AI_STT_ENABLED=true
 Then restart:
 ```powershell
 docker compose -f docker-compose.prod.yml down
-PowerShell -ExecutionPolicy Bypass -File scripts\start_backend.ps1 -Command up
+start.bat
 ```
 
 ## Logs Explained
@@ -159,7 +159,7 @@ For production (outside localhost):
 
 ## Need Help?
 
-- **Logs not showing?** → Run: `docker logs ameba-backend-1 --follow`
+- **Logs not showing?** → Run: `docker logs amefa-backend-1 --follow`
 - **Port blocked?** → Run: `netstat -ano | findstr 8000` to find what's using it
 - **Docker issues?** → Restart Docker Desktop completely
 

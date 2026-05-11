@@ -8,9 +8,9 @@ Cliente Android nativo para AMEFA (Asistente Médico de Familia).
 - ✅ Consultas por imagen (galería / cámara)
 - ✅ Compresión de imagen JPEG (75%)
 - ✅ Respuestas de texto
-- ✅ Reproducción TTS (Text-to-Speech)
+- ✅ Reproducción de audio TTS cuando el backend devuelve audio
 - ✅ Aplicación Kotlin + Jetpack Compose
-- ✅ WiFi-only mode (por seguridad)
+- 📶 Pensada para uso por WiFi en entornos controlados
 
 ## Requisitos Previos
 
@@ -21,7 +21,7 @@ Cliente Android nativo para AMEFA (Asistente Médico de Familia).
 ### 2. Android SDK Command-line Tools
 **Requisito CRITICO para compilar**
 
-En Windows ya no necesitas preparar Gradle manualmente. El script `scripts\build_android_apk.bat` detecta Java, valida Android SDK, descarga Android Command-line Tools si falta `sdkmanager`, instala los componentes requeridos y repara el Gradle wrapper si esta dañado.
+En Windows, el script `scripts\build_android_apk.bat` intenta preparar Java y Android SDK, valida si `sdkmanager` está disponible y compila el APK con la configuración local del proyecto. Si el wrapper de Gradle está dañado, el script intenta recuperarlo antes de compilar.
 
 **Instalación:**
 1. Descargar desde: https://developer.android.com/studio/command-line
@@ -42,7 +42,7 @@ Una vez que `sdkmanager` este en PATH, el script `build_android_apk.bat` (Window
 
 ### 3. Gradle (Incluido)
 - Gradle 8.5 se descarga automaticamente con el proyecto
-- Si `gradle-wrapper.jar` se corrompe, `scripts\build_android_apk.bat` intentara repararlo automaticamente en Windows
+- Si `gradle-wrapper.jar` parece corrupto, `scripts\build_android_apk.bat` intenta recuperarlo antes de compilar en Windows
 
 ## Requisitos del Proyecto
 
@@ -124,7 +124,7 @@ Al abrir la app, ves dos opciones:
 2. La app graba **4 segundos** de audio (16 kHz, PCM 16-bit, mono)
 3. Automáticamente envía al backend
 4. Muestra respuesta bajo "Response"
-5. Opcionalmente reproduce respuesta por TTS
+5. Si el backend devuelve audio, la app puede reproducir la respuesta
 
 **Requisitos:**
 - Permiso de micrófono ✅
@@ -174,10 +174,10 @@ La app muestra el texto en una tarjeta bajo "Response".
 
 ### 6. Audio de Respuesta (TTS)
 
-Si `audio_available: true`, la app puede reproducir respuesta:
+Si `audio_available: true`, la app puede intentar reproducir respuesta:
 - Descarga audio codificado en Base64
 - Lo decodifica
-- Lo reproduce con MediaPlayer
+- Lo reproduce con MediaPlayer si el audio está presente
 
 ---
 

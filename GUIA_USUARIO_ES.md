@@ -59,7 +59,7 @@ scripts\setup.bat
 4. Inicia el backend:
 
 ```powershell
-scripts\run_backend.bat
+start.bat
 ```
 
 5. Abre el navegador y comprueba que el sistema responde:
@@ -95,7 +95,7 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ### Que hace cada paso
 
 - `setup.bat` prepara archivos de configuracion basicos.
-- `run_backend.bat` levanta los contenedores.
+- `start.bat` levanta los contenedores.
 - `/health` sirve para comprobar que el backend esta vivo.
 
 ## 4. Configuracion basica del backend
@@ -258,7 +258,7 @@ Al abrir la aplicacion:
 ### El backend no abre
 
 - Revisa que Docker este iniciado.
-- Revisa que `scripts\run_backend.bat` se ejecuto sin errores.
+- Revisa que `start.bat` se ejecuto sin errores.
 - Prueba `https://localhost/health`.
 
 ### La placa ESP32 no conecta al Wi-Fi
@@ -293,7 +293,7 @@ Si quieres entender el sistema con mas detalle, consulta estos documentos:
 - [SETUP.md](SETUP.md) - guia de instalacion y configuracion paso a paso
 - [BACKEND_GUIDE.md](BACKEND_GUIDE.md) - guia tecnica del backend
 - [android_client/README.md](android_client/README.md) - guia tecnica del cliente Android
-- [IMPLEMENTATION_CHECKLIST.md](IMPLEMENTATION_CHECKLIST.md) - detalle de componentes y scripts
+- [docs/arquitectura.md](docs/arquitectura.md) - arquitectura del sistema actual
 
 ## 10. Ruta recomendada para principiantes
 
