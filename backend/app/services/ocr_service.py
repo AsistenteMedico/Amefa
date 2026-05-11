@@ -5,6 +5,11 @@ from io import BytesIO
 
 from PIL import Image
 
+try:
+    from backend.observability.metrics import inc_ai_ocr_fallback as _inc_ai_ocr_fallback
+except Exception:  # pragma: no cover
+    _inc_ai_ocr_fallback = None  # type: ignore[assignment]
+
 _log = logging.getLogger(__name__)
 _NO_TEXT_CONFIDENCE = 0.10
 _OCR_FALLBACK_MODES = {"always", "on_error", "on_low_confidence", "never"}
@@ -78,6 +83,12 @@ def _ocr_should_trigger_fallback(*, text: str, confidence: float, mode: str) -> 
     return False
 
 
+def _inc_ocr_fallback_metric(from_engine: str, to_engine: str, outcome: str) -> None:
+    if _inc_ai_ocr_fallback is None:
+        return
+    _inc_ai_ocr_fallback(from_engine, to_engine, outcome)
+
+
 def _extract_with_configured_engine(raw: bytes) -> tuple[str, float]:
     engine = os.getenv("AI_OCR_ENGINE", "easyocr").strip().lower()
     if engine == "tesseract":
@@ -117,14 +128,18 @@ def _extract_with_configured_engine(raw: bytes) -> tuple[str, float]:
 
     last_text, last_conf = primary_text, primary_conf
     for name, extractor in fallback_engines[:attempts_allowed]:
+        _inc_ocr_fallback_metric("easyocr", name, "attempt")
         text, conf = extractor(raw)
         last_text, last_conf = text, conf
         if text:
+            _inc_ocr_fallback_metric("easyocr", name, "success")
             _log.info("OCR: fallback exitoso con %s (conf=%.2f)", name, conf)
             return text, conf
+        _inc_ocr_fallback_metric("easyocr", name, "miss")
         _log.warning("OCR: fallback %s sin texto (conf=%.2f)", name, conf)
 
     if attempts_allowed == 0:
+        _inc_ocr_fallback_metric("easyocr", "none", "skipped")
         _log.info("OCR: fallback omitido por presupuesto de engines (max=%s)", budget)
 
     _log.error("OCR: sin texto tras fallback configurado. Retornando mejor resultado disponible")

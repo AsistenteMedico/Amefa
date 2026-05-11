@@ -251,3 +251,40 @@ def test_consult_audio_records_stage_latency_metrics(client, auth_headers, monke
     assert ("audio", "stt") in stages
     assert ("audio", "rag") in stages
     assert ("audio", "llm") in stages
+
+
+def test_consult_audio_records_input_metrics(client, auth_headers, monkeypatch: pytest.MonkeyPatch) -> None:
+    metric_calls: list[tuple[str, str, float]] = []
+    monkeypatch.setattr(
+        consult_service,
+        "_observe_input_metric",
+        lambda modality, metric, value: metric_calls.append((modality, metric, float(value))),
+    )
+
+    payload = _audio_payload()
+    payload["transcript_hint"] = "dolor de garganta"
+    response = client.post("/consult/audio", json=payload, headers=auth_headers)
+
+    assert response.status_code == 200
+    recorded = {(m, k) for m, k, _ in metric_calls}
+    assert ("audio", "audio_bytes") in recorded
+    assert ("audio", "prompt_chars") in recorded
+
+
+def test_consult_image_records_input_metrics(client, auth_headers, monkeypatch: pytest.MonkeyPatch) -> None:
+    metric_calls: list[tuple[str, str, float]] = []
+    monkeypatch.setattr(
+        consult_service,
+        "_observe_input_metric",
+        lambda modality, metric, value: metric_calls.append((modality, metric, float(value))),
+    )
+
+    payload = _image_payload()
+    payload["ocr_hint"] = "Paracetamol"
+    response = client.post("/consult/image", json=payload, headers=auth_headers)
+
+    assert response.status_code == 200
+    recorded = {(m, k) for m, k, _ in metric_calls}
+    assert ("image", "image_bytes") in recorded
+    assert ("image", "image_pixels") in recorded
+    assert ("image", "prompt_chars") in recorded

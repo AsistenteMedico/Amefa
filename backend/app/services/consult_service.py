@@ -21,10 +21,12 @@ from backend.app.utils.storage import get_record, store_record
 try:
     from backend.observability.metrics import (
         inc_ai_consult_degraded as _inc_ai_consult_degraded,
+        observe_ai_input_size as _observe_ai_input_size,
         observe_ai_stage_latency as _observe_ai_stage_latency,
     )
 except Exception:  # pragma: no cover
     _inc_ai_consult_degraded = None  # type: ignore[assignment]
+    _observe_ai_input_size = None  # type: ignore[assignment]
     _observe_ai_stage_latency = None  # type: ignore[assignment]
 
 _MEDICAL_DISCLAIMER = (
@@ -84,6 +86,12 @@ def _inc_degraded_metric(modality: str, stage: str, reason: str = "budget") -> N
     if _inc_ai_consult_degraded is None:
         return
     _inc_ai_consult_degraded(modality, stage, reason)
+
+
+def _observe_input_metric(modality: str, metric: str, value: float) -> None:
+    if _observe_ai_input_size is None:
+        return
+    _observe_ai_input_size(modality, metric, value)
 
 
 def _run_stage(modality: str, stage: str, fn):
@@ -148,6 +156,7 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
     
     raw_audio = decode_audio_pcm_base64(payload.audio_base64)
     validate_audio_max_bytes(raw_audio, label="consult_audio")
+    _observe_input_metric("audio", "audio_bytes", len(raw_audio))
 
     if _should_skip_stage(budget, "stt", _consult_budget_stage_stt_seconds()):
         _inc_degraded_metric("audio", "stt", "budget")
@@ -161,6 +170,8 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
         )
 
     urgency, action = assess_urgency(transcript)
+
+    _observe_input_metric("audio", "prompt_chars", len(transcript))
 
     if _should_skip_stage(budget, "rag", _consult_budget_stage_rag_seconds()):
         _inc_degraded_metric("audio", "rag", "budget")
@@ -229,7 +240,9 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
     # Validate timestamp before processing
     validate_timestamp(payload.timestamp, label="consult_image.timestamp")
     
-    raw_image, _, _ = decode_and_validate_image_base64(payload.image_base64)
+    raw_image, width, height = decode_and_validate_image_base64(payload.image_base64)
+    _observe_input_metric("image", "image_bytes", len(raw_image))
+    _observe_input_metric("image", "image_pixels", float(width * height))
     ocr_input = preprocess_image_for_ocr(raw_image)
 
     if _should_skip_stage(budget, "ocr", _consult_budget_stage_ocr_seconds()):
@@ -244,6 +257,7 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
         )
 
     text_for_assessment = " ".join(part for part in [payload.question or "", ocr_text] if part)
+    _observe_input_metric("image", "prompt_chars", len(text_for_assessment))
     urgency, action = assess_urgency(text_for_assessment)
     if _should_skip_stage(budget, "rag", _consult_budget_stage_rag_seconds()):
         _inc_degraded_metric("image", "rag", "budget")

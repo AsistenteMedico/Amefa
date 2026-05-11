@@ -36,6 +36,16 @@ AI_CONSULT_DEGRADED_COUNTER = Counter(
     "Consult requests degraded due to guardrails/time budgets",
     ["modality", "stage", "reason"],
 )
+AI_INPUT_SIZE = Histogram(
+    "ai_input_size",
+    "Input size observed in AI consult paths",
+    ["modality", "metric"],
+)
+AI_OCR_FALLBACK_COUNTER = Counter(
+    "ai_ocr_fallback_total",
+    "OCR fallback outcomes by engine",
+    ["from_engine", "to_engine", "outcome"],
+)
 logger = logging.getLogger("backend.http")
 
 
@@ -69,3 +79,11 @@ def observe_ai_stage_latency(stage: str, modality: str, duration_seconds: float)
 
 def inc_ai_consult_degraded(modality: str, stage: str, reason: str = "budget") -> None:
     AI_CONSULT_DEGRADED_COUNTER.labels(modality, stage, reason).inc()
+
+
+def observe_ai_input_size(modality: str, metric: str, value: float) -> None:
+    AI_INPUT_SIZE.labels(modality, metric).observe(max(0.0, float(value)))
+
+
+def inc_ai_ocr_fallback(from_engine: str, to_engine: str, outcome: str) -> None:
+    AI_OCR_FALLBACK_COUNTER.labels(from_engine, to_engine, outcome).inc()

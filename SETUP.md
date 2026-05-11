@@ -224,6 +224,8 @@ If remaining budget is below a stage threshold, that stage is skipped and the se
 Prometheus metrics exposed for this behavior:
 - `ai_stage_duration_seconds{stage,modality}`
 - `ai_consult_degraded_total{modality,stage,reason}`
+- `ai_input_size{modality,metric}`
+- `ai_ocr_fallback_total{from_engine,to_engine,outcome}`
 
 These limits are designed to cap per-request CPU/memory cost and protect throughput under load.
 
