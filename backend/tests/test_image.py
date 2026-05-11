@@ -125,3 +125,20 @@ def test_image_rejects_corrupted_truncated_payload(client: TestClient, auth_head
     r = client.post("/image", json=bad, headers=auth_headers)
     assert r.status_code == 422
     assert "imagen" in r.json()["detail"].lower()
+
+
+def test_image_rejects_over_side_limit(client: TestClient, auth_headers: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_INPUT_MAX_IMAGE_SIDE_PX", "128")
+    huge = _make_jpeg(width=256, height=64)
+    bad = {**VALID_IMAGE_JPEG, "image_base64": base64.b64encode(huge).decode()}
+    r = client.post("/image", json=bad, headers=auth_headers)
+    assert r.status_code == 422
+    assert "resolucion excede el maximo permitido por lado" in r.json()["detail"]
+
+
+def test_image_rejects_over_byte_limit(client: TestClient, auth_headers: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_INPUT_MAX_IMAGE_BYTES", "200")
+    bad = {**VALID_IMAGE_JPEG}
+    r = client.post("/image", json=bad, headers=auth_headers)
+    assert r.status_code == 422
+    assert "imagen excede el tamano maximo permitido" in r.json()["detail"]

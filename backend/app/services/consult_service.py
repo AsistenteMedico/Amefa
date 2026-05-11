@@ -5,6 +5,8 @@ from backend.app.services.guardrails_service import assess_urgency
 from backend.app.services.input_validation import (
     decode_and_validate_image_base64,
     decode_audio_pcm_base64,
+    preprocess_image_for_ocr,
+    validate_audio_max_bytes,
     validate_timestamp,
 )
 from backend.app.services.llm_service import generate_structured_clinical_response
@@ -24,6 +26,7 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
     validate_timestamp(payload.timestamp, label="consult_audio.timestamp")
     
     raw_audio = decode_audio_pcm_base64(payload.audio_base64)
+    validate_audio_max_bytes(raw_audio, label="consult_audio")
     transcript, stt_conf = transcribe_audio(raw_audio, payload.transcript_hint)
 
     urgency, action = assess_urgency(transcript)
@@ -67,7 +70,8 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
     validate_timestamp(payload.timestamp, label="consult_image.timestamp")
     
     raw_image, _, _ = decode_and_validate_image_base64(payload.image_base64)
-    ocr_text, ocr_conf = extract_text_from_image(raw_image, payload.ocr_hint)
+    ocr_input = preprocess_image_for_ocr(raw_image)
+    ocr_text, ocr_conf = extract_text_from_image(ocr_input, payload.ocr_hint)
 
     text_for_assessment = " ".join(part for part in [payload.question or "", ocr_text] if part)
     urgency, action = assess_urgency(text_for_assessment)

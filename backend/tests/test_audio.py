@@ -110,3 +110,12 @@ def test_audio_rejects_odd_pcm_length(client: TestClient, auth_headers: dict) ->
     r = client.post("/audio", json=bad, headers=auth_headers)
     assert r.status_code == 422
     assert "longitud de bytes impar" in r.json()["detail"]
+
+
+def test_audio_rejects_duration_over_limit(client: TestClient, auth_headers: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_INPUT_MAX_AUDIO_SECONDS", "1")
+    too_long_pcm = b"\x00\x00" * 32000  # 2s at 16kHz mono PCM16
+    bad = {**VALID_AUDIO, "audio_base64": base64.b64encode(too_long_pcm).decode()}
+    r = client.post("/audio", json=bad, headers=auth_headers)
+    assert r.status_code == 422
+    assert "duracion excede el maximo permitido" in r.json()["detail"]

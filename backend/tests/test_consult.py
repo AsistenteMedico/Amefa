@@ -1,6 +1,7 @@
 import base64
 import io
 
+import pytest
 from PIL import Image
 
 
@@ -133,3 +134,19 @@ def test_consult_image_rejects_corrupted_truncated_payload(client, auth_headers)
     response = client.post("/consult/image", json=payload, headers=auth_headers)
     assert response.status_code == 422
     assert "imagen" in response.json()["detail"].lower()
+
+
+def test_consult_audio_rejects_over_byte_limit(client, auth_headers, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_INPUT_MAX_AUDIO_BYTES", "100")
+    payload = _audio_payload()
+    response = client.post("/consult/audio", json=payload, headers=auth_headers)
+    assert response.status_code == 422
+    assert "tamano de audio excede el maximo permitido" in response.json()["detail"]
+
+
+def test_consult_image_rejects_over_side_limit(client, auth_headers, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_INPUT_MAX_IMAGE_SIDE_PX", "16")
+    payload = _image_payload()
+    response = client.post("/consult/image", json=payload, headers=auth_headers)
+    assert response.status_code == 422
+    assert "resolucion excede el maximo permitido por lado" in response.json()["detail"]

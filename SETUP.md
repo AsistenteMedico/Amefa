@@ -185,6 +185,19 @@ ollama pull llama3.1:8b-instruct
 | `AI_TTS_RETRY_ATTEMPTS` | `3` | Retries on transient errors (408, 429, 5xx). Range: 1-5 |
 | `AI_TTS_RETRY_BACKOFF_SECONDS` | `0.12` | Base exponential backoff between retries |
 
+#### Input Limits & OCR Preprocess
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AI_INPUT_MAX_AUDIO_SECONDS` | `20` | Max accepted PCM audio duration (seconds) for `/audio` endpoint |
+| `AI_INPUT_MAX_AUDIO_BYTES` | `640000` | Max accepted decoded audio bytes for `/consult/audio` endpoint |
+| `AI_INPUT_MAX_IMAGE_BYTES` | `5242880` | Max accepted decoded image size in bytes |
+| `AI_INPUT_MAX_IMAGE_SIDE_PX` | `1600` | Max allowed width or height (pixels) before validation rejects input |
+| `AI_INPUT_MAX_IMAGE_PIXELS` | `2000000` | Max allowed total pixels (`width * height`) |
+| `AI_OCR_PREPROCESS_GRAYSCALE` | `false` | Convert image to grayscale during OCR preprocess (`true`/`false`) |
+
+These limits are designed to cap per-request CPU/memory cost and protect throughput under load.
+
 #### Storage Persistence
 
 | Variable | Default | Description |

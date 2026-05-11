@@ -1,9 +1,43 @@
 import base64
 import io
+import os
 import time
 
 from fastapi import HTTPException, status
 from PIL import Image, UnidentifiedImageError
+
+
+def _env_int(name: str, default: int, min_value: int = 1) -> int:
+    try:
+        value = int(os.getenv(name, str(default)))
+    except (ValueError, TypeError):
+        value = default
+    return max(min_value, value)
+
+
+def max_audio_duration_seconds() -> int:
+    return _env_int("AI_INPUT_MAX_AUDIO_SECONDS", 20)
+
+
+def max_audio_bytes() -> int:
+    # Default matches ~20s PCM16 mono at 16kHz (20*16000*2 = 640000).
+    return _env_int("AI_INPUT_MAX_AUDIO_BYTES", 640_000)
+
+
+def max_image_bytes() -> int:
+    return _env_int("AI_INPUT_MAX_IMAGE_BYTES", 5 * 1024 * 1024)
+
+
+def max_image_side_px() -> int:
+    return _env_int("AI_INPUT_MAX_IMAGE_SIDE_PX", 1600)
+
+
+def max_image_pixels() -> int:
+    return _env_int("AI_INPUT_MAX_IMAGE_PIXELS", 2_000_000)
+
+
+def ocr_preprocess_grayscale_enabled() -> bool:
+    return os.getenv("AI_OCR_PREPROCESS_GRAYSCALE", "false").lower() == "true"
 
 
 # ─── Timestamp Validation ──────────────────────────────────────────────────────
@@ -100,6 +134,43 @@ def decode_audio_pcm_base64(audio_base64: str) -> bytes:
     return raw
 
 
+def validate_audio_duration_bytes(raw: bytes, sample_rate: int, channels: int, label: str = "audio") -> float:
+    """Validate decoded PCM audio duration against a configurable max."""
+    if sample_rate <= 0 or channels <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"{label}: sample_rate/channels deben ser > 0",
+        )
+
+    bytes_per_sample = 2
+    total_samples = len(raw) / (bytes_per_sample * channels)
+    duration_seconds = total_samples / sample_rate
+
+    max_seconds = float(max_audio_duration_seconds())
+    if duration_seconds > max_seconds:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                f"{label}: duracion excede el maximo permitido "
+                f"({duration_seconds:.2f}s > {max_seconds:.0f}s)"
+            ),
+        )
+
+    return round(duration_seconds, 6)
+
+
+def validate_audio_max_bytes(raw: bytes, label: str = "audio") -> None:
+    max_bytes = max_audio_bytes()
+    if len(raw) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                f"{label}: tamano de audio excede el maximo permitido "
+                f"({len(raw)} bytes > {max_bytes} bytes)"
+            ),
+        )
+
+
 # ─── Image Decoding ────────────────────────────────────────────────────────────
 
 def decode_and_validate_image_base64(image_base64: str) -> tuple[bytes, int, int]:
@@ -131,6 +202,15 @@ def decode_and_validate_image_base64(image_base64: str) -> tuple[bytes, int, int
             detail="image_base64: la imagen decodificada esta vacia",
         )
 
+    if len(raw) > max_image_bytes():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "image_base64: la imagen excede el tamano maximo permitido "
+                f"({len(raw)} bytes > {max_image_bytes()} bytes)"
+            ),
+        )
+
     try:
         with Image.open(io.BytesIO(raw)) as img:
             img.verify()  # Detecta imagen truncada/corrupta.
@@ -147,4 +227,62 @@ def decode_and_validate_image_base64(image_base64: str) -> tuple[bytes, int, int
             detail="image_base64: imagen corrupta o truncada",
         )
 
+    if width > max_image_side_px() or height > max_image_side_px():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "image_base64: resolucion excede el maximo permitido por lado "
+                f"({width}x{height} > {max_image_side_px()} px)"
+            ),
+        )
+
+    pixel_count = width * height
+    if pixel_count > max_image_pixels():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "image_base64: cantidad de pixeles excede el maximo permitido "
+                f"({pixel_count} > {max_image_pixels()})"
+            ),
+        )
+
     return raw, width, height
+
+
+def preprocess_image_for_ocr(raw: bytes) -> bytes:
+    """Resize and optionally grayscale images before OCR to cap per-request cost."""
+    max_side = max_image_side_px()
+    max_pixels = max_image_pixels()
+    use_grayscale = ocr_preprocess_grayscale_enabled()
+
+    with Image.open(io.BytesIO(raw)) as img:
+        width, height = img.size
+        scale = min(1.0, max_side / max(width, height))
+
+        pixel_count = width * height
+        if pixel_count > max_pixels:
+            pixel_scale = (max_pixels / float(pixel_count)) ** 0.5
+            scale = min(scale, pixel_scale)
+
+        processed = img
+        if scale < 1.0:
+            resampling = Image.Resampling if hasattr(Image, "Resampling") else Image
+            new_size = (
+                max(1, int(round(width * scale))),
+                max(1, int(round(height * scale))),
+            )
+            processed = img.resize(new_size, resampling.LANCZOS)
+
+        if use_grayscale:
+            processed = processed.convert("L")
+
+        out = io.BytesIO()
+        save_format = (img.format or "PNG").upper()
+        if save_format not in {"JPEG", "PNG", "WEBP"}:
+            save_format = "PNG"
+
+        if save_format == "JPEG" and processed.mode not in {"L", "RGB"}:
+            processed = processed.convert("RGB")
+
+        processed.save(out, format=save_format)
+        return out.getvalue()
