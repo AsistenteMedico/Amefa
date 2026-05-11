@@ -68,6 +68,18 @@ class _AlwaysHTTP400TTSClient:
         return _FakeResponse(status_code=400, content=b"")
 
 
+class _AlwaysHTTP503TTSClient:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def get(self, _url: str, timeout: float | None = None):
+        return _FakeResponse(status_code=503, content=b"")
+
+    def post(self, _url: str, json: dict):
+        self.calls += 1
+        return _FakeResponse(status_code=503, content=b"")
+
+
 def test_synthesize_speech_returns_empty_when_disabled(monkeypatch) -> None:
     monkeypatch.setenv("AI_TTS_ENABLED", "false")
     assert tts_service.synthesize_speech("hola") == b""
@@ -125,3 +137,55 @@ def test_tts_does_not_retry_non_retryable_http(monkeypatch) -> None:
     out = tts_service.synthesize_speech("hola", language="es")
     assert out == b""
     assert client.calls == 1
+
+
+def test_tts_circuit_breaker_opens_and_fast_fails(monkeypatch) -> None:
+    tts_service.close_tts_client()
+    client = _AlwaysHTTP503TTSClient()
+    now = {"value": 100.0}
+
+    monkeypatch.setenv("AI_TTS_ENABLED", "true")
+    monkeypatch.setenv("AI_TTS_CIRCUIT_BREAKER_ENABLED", "true")
+    monkeypatch.setenv("AI_TTS_CIRCUIT_BREAKER_FAILURE_THRESHOLD", "2")
+    monkeypatch.setenv("AI_TTS_CIRCUIT_BREAKER_COOLDOWN_SECONDS", "30")
+    monkeypatch.setenv("AI_TTS_RETRY_ATTEMPTS", "1")
+    monkeypatch.setattr(tts_service, "_tts_now", lambda: now["value"])
+    monkeypatch.setattr(tts_service, "_get_tts_client", lambda: client)
+    monkeypatch.setattr(tts_service, "_tts_sleep", lambda _seconds: None)
+
+    out1 = tts_service.synthesize_speech("hola", language="es")
+    out2 = tts_service.synthesize_speech("hola", language="es")
+    out3 = tts_service.synthesize_speech("hola", language="es")
+
+    assert out1 == b""
+    assert out2 == b""
+    assert out3 == b""
+    assert client.calls == 2
+
+
+def test_tts_circuit_breaker_allows_after_cooldown(monkeypatch) -> None:
+    tts_service.close_tts_client()
+    client = _AlwaysHTTP503TTSClient()
+    now = {"value": 100.0}
+
+    monkeypatch.setenv("AI_TTS_ENABLED", "true")
+    monkeypatch.setenv("AI_TTS_CIRCUIT_BREAKER_ENABLED", "true")
+    monkeypatch.setenv("AI_TTS_CIRCUIT_BREAKER_FAILURE_THRESHOLD", "1")
+    monkeypatch.setenv("AI_TTS_CIRCUIT_BREAKER_COOLDOWN_SECONDS", "10")
+    monkeypatch.setenv("AI_TTS_RETRY_ATTEMPTS", "1")
+    monkeypatch.setattr(tts_service, "_tts_now", lambda: now["value"])
+    monkeypatch.setattr(tts_service, "_get_tts_client", lambda: client)
+    monkeypatch.setattr(tts_service, "_tts_sleep", lambda _seconds: None)
+
+    first = tts_service.synthesize_speech("hola", language="es")
+    assert first == b""
+    assert client.calls == 1
+
+    second = tts_service.synthesize_speech("hola", language="es")
+    assert second == b""
+    assert client.calls == 1
+
+    now["value"] = 111.0
+    third = tts_service.synthesize_speech("hola", language="es")
+    assert third == b""
+    assert client.calls == 2

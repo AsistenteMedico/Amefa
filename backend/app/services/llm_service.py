@@ -19,6 +19,9 @@ _log = logging.getLogger(__name__)
 _llm_client: httpx.Client | None = None
 _llm_client_timeout: float | None = None
 _llm_client_lock = threading.Lock()
+_llm_breaker_lock = threading.Lock()
+_llm_breaker_failure_count = 0
+_llm_breaker_open_until = 0.0
 _RETRYABLE_HTTP_STATUS = {408, 429, 500, 502, 503, 504}
 
 
@@ -48,6 +51,7 @@ def close_llm_client() -> None:
             _llm_client.close()
             _llm_client = None
             _llm_client_timeout = None
+    _llm_breaker_reset()
 
 
 def preload_llm_client() -> None:
@@ -83,6 +87,71 @@ def _llm_sleep(seconds: float) -> None:
 
 def _llm_should_retry_status(status_code: int) -> bool:
     return status_code in _RETRYABLE_HTTP_STATUS
+
+
+def _llm_now() -> float:
+    return time.time()
+
+
+def _llm_breaker_enabled() -> bool:
+    return os.getenv("AI_LLM_CIRCUIT_BREAKER_ENABLED", "true").lower() == "true"
+
+
+def _llm_breaker_threshold() -> int:
+    try:
+        value = int(os.getenv("AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD", "5"))
+    except ValueError:
+        value = 5
+    return max(1, min(value, 20))
+
+
+def _llm_breaker_cooldown_seconds() -> float:
+    try:
+        value = float(os.getenv("AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS", "20"))
+    except ValueError:
+        value = 20.0
+    return max(1.0, min(value, 300.0))
+
+
+def _llm_breaker_is_open() -> bool:
+    if not _llm_breaker_enabled():
+        return False
+    with _llm_breaker_lock:
+        return _llm_now() < _llm_breaker_open_until
+
+
+def _llm_breaker_reset() -> None:
+    global _llm_breaker_failure_count, _llm_breaker_open_until
+    with _llm_breaker_lock:
+        _llm_breaker_failure_count = 0
+        _llm_breaker_open_until = 0.0
+
+
+def _llm_breaker_on_success() -> None:
+    _llm_breaker_reset()
+
+
+def _llm_breaker_on_failure(base_url: str, model: str, query_type: str) -> None:
+    global _llm_breaker_failure_count, _llm_breaker_open_until
+    if not _llm_breaker_enabled():
+        return
+
+    with _llm_breaker_lock:
+        _llm_breaker_failure_count += 1
+        if _llm_breaker_failure_count < _llm_breaker_threshold():
+            return
+
+        cooldown = _llm_breaker_cooldown_seconds()
+        _llm_breaker_open_until = _llm_now() + cooldown
+        _llm_breaker_failure_count = 0
+
+    _log.warning(
+        "LLM circuit breaker opened base_url=%s model=%s query_type=%s cooldown=%.1fs",
+        base_url,
+        model,
+        query_type,
+        cooldown,
+    )
 
 
 def generate_structured_clinical_response(
@@ -132,6 +201,15 @@ def _generate_with_ollama(
     base_url = os.getenv("AI_LLM_OLLAMA_URL", "http://ollama:11434")
     model = os.getenv("AI_LLM_MODEL", "llama3.1:8b-instruct")
 
+    if _llm_breaker_is_open():
+        _log.warning(
+            "LLM circuit breaker open, fast-fail base_url=%s model=%s query_type=%s",
+            base_url,
+            model,
+            query_type,
+        )
+        return None
+
     system_prompt = (
         "Eres un asistente clinico orientativo. "
         "No diagnosticas de forma definitiva ni prescribes tratamiento personalizado. "
@@ -174,6 +252,7 @@ def _generate_with_ollama(
             try:
                 resp = client.post(f"{base_url}/api/generate", json=body)
                 resp.raise_for_status()
+                _llm_breaker_on_success()
                 break
             except httpx.HTTPStatusError as exc:
                 status_code = exc.response.status_code
@@ -190,6 +269,7 @@ def _generate_with_ollama(
                     )
                     if _AI_RETRY_COUNTER is not None:
                         _AI_RETRY_COUNTER.labels("llm", "exhausted").inc()
+                    _llm_breaker_on_failure(base_url, model, query_type)
                     return None
 
                 delay = _llm_backoff_seconds(attempt)
@@ -219,6 +299,7 @@ def _generate_with_ollama(
                     )
                     if _AI_RETRY_COUNTER is not None:
                         _AI_RETRY_COUNTER.labels("llm", "exhausted").inc()
+                    _llm_breaker_on_failure(base_url, model, query_type)
                     return None
 
                 delay = _llm_backoff_seconds(attempt)

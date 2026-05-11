@@ -24,6 +24,9 @@ _log = logging.getLogger(__name__)
 _tts_client: httpx.Client | None = None
 _tts_client_timeout: float | None = None
 _tts_client_lock = threading.Lock()
+_tts_breaker_lock = threading.Lock()
+_tts_breaker_failure_count = 0
+_tts_breaker_open_until = 0.0
 _RETRYABLE_HTTP_STATUS = {408, 429, 500, 502, 503, 504}
 
 
@@ -68,6 +71,65 @@ def _tts_should_retry_status(status_code: int) -> bool:
     return status_code in _RETRYABLE_HTTP_STATUS
 
 
+def _tts_now() -> float:
+    return time.time()
+
+
+def _tts_breaker_enabled() -> bool:
+    return os.getenv("AI_TTS_CIRCUIT_BREAKER_ENABLED", "true").lower() == "true"
+
+
+def _tts_breaker_threshold() -> int:
+    try:
+        value = int(os.getenv("AI_TTS_CIRCUIT_BREAKER_FAILURE_THRESHOLD", "5"))
+    except ValueError:
+        value = 5
+    return max(1, min(value, 20))
+
+
+def _tts_breaker_cooldown_seconds() -> float:
+    try:
+        value = float(os.getenv("AI_TTS_CIRCUIT_BREAKER_COOLDOWN_SECONDS", "20"))
+    except ValueError:
+        value = 20.0
+    return max(1.0, min(value, 300.0))
+
+
+def _tts_breaker_is_open() -> bool:
+    if not _tts_breaker_enabled():
+        return False
+    with _tts_breaker_lock:
+        return _tts_now() < _tts_breaker_open_until
+
+
+def _tts_breaker_reset() -> None:
+    global _tts_breaker_failure_count, _tts_breaker_open_until
+    with _tts_breaker_lock:
+        _tts_breaker_failure_count = 0
+        _tts_breaker_open_until = 0.0
+
+
+def _tts_breaker_on_success() -> None:
+    _tts_breaker_reset()
+
+
+def _tts_breaker_on_failure(base_url: str) -> None:
+    global _tts_breaker_failure_count, _tts_breaker_open_until
+    if not _tts_breaker_enabled():
+        return
+
+    with _tts_breaker_lock:
+        _tts_breaker_failure_count += 1
+        if _tts_breaker_failure_count < _tts_breaker_threshold():
+            return
+
+        cooldown = _tts_breaker_cooldown_seconds()
+        _tts_breaker_open_until = _tts_now() + cooldown
+        _tts_breaker_failure_count = 0
+
+    _log.warning("TTS circuit breaker opened base_url=%s cooldown=%.1fs", base_url, cooldown)
+
+
 def _get_tts_client() -> httpx.Client:
     global _tts_client, _tts_client_timeout
     timeout = _get_tts_timeout()
@@ -93,6 +155,7 @@ def close_tts_client() -> None:
             _tts_client.close()
             _tts_client = None
             _tts_client_timeout = None
+    _tts_breaker_reset()
 
 
 def tts_enabled() -> bool:
@@ -105,6 +168,10 @@ def preload_tts_client() -> None:
         return
 
     base_url = _get_tts_url()
+    if _tts_breaker_is_open():
+        _log.warning("TTS circuit breaker open, skipping preload base_url=%s", base_url)
+        return
+
     attempts = _tts_retry_attempts()
     client = _get_tts_client()
 
@@ -112,6 +179,7 @@ def preload_tts_client() -> None:
         try:
             resp = client.get(f"{base_url}/v1/models", timeout=5.0)
             resp.raise_for_status()
+            _tts_breaker_on_success()
             return
         except httpx.HTTPStatusError as exc:
             status_code = exc.response.status_code
@@ -124,6 +192,7 @@ def preload_tts_client() -> None:
                     attempts,
                     exc,
                 )
+                _tts_breaker_on_failure(base_url)
                 return
 
             delay = _tts_backoff_seconds(attempt)
@@ -147,6 +216,7 @@ def preload_tts_client() -> None:
                     attempts,
                     exc,
                 )
+                _tts_breaker_on_failure(base_url)
                 return
 
             delay = _tts_backoff_seconds(attempt)
@@ -188,6 +258,10 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
 
     base_url = _get_tts_url()
 
+    if _tts_breaker_is_open():
+        _log.warning("TTS circuit breaker open, fast-fail base_url=%s language=%s", base_url, language)
+        return b""
+
     payload = {
         "model": "kokoro",
         "input": text,
@@ -205,6 +279,7 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
             try:
                 resp = client.post(f"{base_url}/v1/audio/speech", json=payload)
                 resp.raise_for_status()
+                _tts_breaker_on_success()
                 break
             except httpx.HTTPStatusError as exc:
                 status_code = exc.response.status_code
@@ -221,6 +296,7 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
                     )
                     if _AI_RETRY_COUNTER is not None:
                         _AI_RETRY_COUNTER.labels("tts", "exhausted").inc()
+                    _tts_breaker_on_failure(base_url)
                     return b""
 
                 delay = _tts_backoff_seconds(attempt)
@@ -250,6 +326,7 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
                     )
                     if _AI_RETRY_COUNTER is not None:
                         _AI_RETRY_COUNTER.labels("tts", "exhausted").inc()
+                    _tts_breaker_on_failure(base_url)
                     return b""
 
                 delay = _tts_backoff_seconds(attempt)

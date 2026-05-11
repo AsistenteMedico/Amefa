@@ -45,6 +45,15 @@ class _AlwaysHTTP400LLMClient:
         return _FakeLLMResponse(status_code=400)
 
 
+class _AlwaysHTTP503LLMClient:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def post(self, _url: str, json: dict):
+        self.calls += 1
+        return _FakeLLMResponse(status_code=503)
+
+
 def test_llm_client_reused_when_timeout_unchanged(monkeypatch) -> None:
     monkeypatch.setenv("AI_LLM_TIMEOUT_SECONDS", "20")
     llm_service.close_llm_client()
@@ -126,3 +135,103 @@ def test_llm_does_not_retry_non_retryable_http(monkeypatch) -> None:
 
     assert out is None
     assert client.calls == 1
+
+
+def test_llm_circuit_breaker_opens_and_fast_fails(monkeypatch) -> None:
+    llm_service.close_llm_client()
+    client = _AlwaysHTTP503LLMClient()
+    now = {"value": 100.0}
+
+    monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_ENABLED", "true")
+    monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD", "2")
+    monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS", "30")
+    monkeypatch.setenv("AI_LLM_RETRY_ATTEMPTS", "1")
+    monkeypatch.setattr(llm_service, "_llm_now", lambda: now["value"])
+    monkeypatch.setattr(llm_service, "_get_llm_client", lambda: client)
+    monkeypatch.setattr(llm_service, "_llm_sleep", lambda _seconds: None)
+
+    out1 = llm_service._generate_with_ollama(
+        query_type="general",
+        transcript="hola",
+        ocr_text="",
+        urgency_level="low",
+        recommended_action="descanso",
+        context_summary="resumen",
+        citations=[],
+    )
+    out2 = llm_service._generate_with_ollama(
+        query_type="general",
+        transcript="hola",
+        ocr_text="",
+        urgency_level="low",
+        recommended_action="descanso",
+        context_summary="resumen",
+        citations=[],
+    )
+    out3 = llm_service._generate_with_ollama(
+        query_type="general",
+        transcript="hola",
+        ocr_text="",
+        urgency_level="low",
+        recommended_action="descanso",
+        context_summary="resumen",
+        citations=[],
+    )
+
+    assert out1 is None
+    assert out2 is None
+    assert out3 is None
+    assert client.calls == 2
+
+
+def test_llm_circuit_breaker_allows_after_cooldown(monkeypatch) -> None:
+    llm_service.close_llm_client()
+    client = _AlwaysHTTP503LLMClient()
+    now = {"value": 100.0}
+
+    monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_ENABLED", "true")
+    monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD", "1")
+    monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS", "10")
+    monkeypatch.setenv("AI_LLM_RETRY_ATTEMPTS", "1")
+    monkeypatch.setattr(llm_service, "_llm_now", lambda: now["value"])
+    monkeypatch.setattr(llm_service, "_get_llm_client", lambda: client)
+    monkeypatch.setattr(llm_service, "_llm_sleep", lambda _seconds: None)
+
+    first = llm_service._generate_with_ollama(
+        query_type="general",
+        transcript="hola",
+        ocr_text="",
+        urgency_level="low",
+        recommended_action="descanso",
+        context_summary="resumen",
+        citations=[],
+    )
+    assert first is None
+    assert client.calls == 1
+
+    # Breaker is open now, should fast-fail.
+    second = llm_service._generate_with_ollama(
+        query_type="general",
+        transcript="hola",
+        ocr_text="",
+        urgency_level="low",
+        recommended_action="descanso",
+        context_summary="resumen",
+        citations=[],
+    )
+    assert second is None
+    assert client.calls == 1
+
+    # Cooldown elapsed, calls are allowed again.
+    now["value"] = 111.0
+    third = llm_service._generate_with_ollama(
+        query_type="general",
+        transcript="hola",
+        ocr_text="",
+        urgency_level="low",
+        recommended_action="descanso",
+        context_summary="resumen",
+        citations=[],
+    )
+    assert third is None
+    assert client.calls == 2
