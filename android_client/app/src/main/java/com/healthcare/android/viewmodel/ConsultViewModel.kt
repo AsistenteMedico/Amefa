@@ -177,7 +177,7 @@ class ConsultViewModel(
             try {
                 val result = repository.submitAudioConsult(audio)
                 _uiState.value = _uiState.value.copy(
-                    consultResponse = result.response ?: "Consultation submitted",
+                    consultResponse = result.response_text.ifBlank { "Consultation submitted" },
                     isLoading = false
                 )
                 // Obtener audio TTS si está disponible
@@ -216,7 +216,7 @@ class ConsultViewModel(
                 val imageBytes = imageCompressor.compress(imageUri)
                 val result = repository.submitImageConsult(question, imageBytes)
                 _uiState.value = _uiState.value.copy(
-                    consultResponse = result.response ?: "Image consultation submitted",
+                    consultResponse = result.response_text.ifBlank { "Image consultation submitted" },
                     isLoading = false
                 )
                 // Obtener audio TTS si está disponible

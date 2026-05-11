@@ -218,6 +218,60 @@ void test_jwt_refresh_threshold(void) {
     TEST_ASSERT_LESS_THAN(expiresIn * 1000UL, refreshMs);
 }
 
+// ─── Test 6: Base64 output contains no newlines ───────────────────────────────
+// The backend decodes with validate=True which rejects \n characters.
+
+void test_base64_no_newlines(void) {
+    // 192 bytes encodes to 256 base64 chars — enough to trigger line-wrapping
+    // in encoders that follow the MIME 76-char line limit.
+    uint8_t input[192];
+    for (size_t i = 0; i < sizeof(input); i++) input[i] = (uint8_t)i;
+
+    // capacity: ceil(192/3)*4 + 1 = 257
+    char encoded[257] = {0};
+    size_t encLen = base64Encode(input, sizeof(input), encoded, sizeof(encoded));
+
+    TEST_ASSERT_GREATER_THAN(0, encLen);
+    for (size_t i = 0; i < encLen; i++) {
+        TEST_ASSERT_NOT_EQUAL('\n', encoded[i]);
+        TEST_ASSERT_NOT_EQUAL('\r', encoded[i]);
+    }
+}
+
+// ─── Test 7: URL buffer null-termination safety ───────────────────────────────
+// Simulates ApiClient::begin() with a URL that exactly fills the buffer.
+
+void test_url_null_termination(void) {
+    char urlBuf[128] = {0};
+    // Build a 127-char source URL (max payload without null terminator)
+    char longUrl[128];
+    memset(longUrl, 'x', 127);
+    longUrl[127] = '\0';
+
+    strncpy(urlBuf, longUrl, sizeof(urlBuf) - 1);
+    urlBuf[sizeof(urlBuf) - 1] = '\0';  // explicit guard (mirrors api_client.cpp)
+
+    // Buffer must always be null-terminated
+    TEST_ASSERT_EQUAL('\0', urlBuf[127]);
+    TEST_ASSERT_EQUAL(127, strlen(urlBuf));
+}
+
+// ─── Test 8: Empty token detection ───────────────────────────────────────────
+// ApiClient must not send an Authorization header when no token is held.
+
+void test_empty_token_detection(void) {
+    char token[512] = {0};  // mirrors _token in ApiClient
+    // Fresh state: no token
+    TEST_ASSERT_EQUAL('\0', token[0]);
+    // Simulate hasValidToken() check: token[0] != '\0'
+    TEST_ASSERT_FALSE(token[0] != '\0');
+
+    // After storing a token
+    strncpy(token, "eyJhbGciOiJIUzI1NiJ9.test", sizeof(token) - 1);
+    token[sizeof(token) - 1] = '\0';
+    TEST_ASSERT_TRUE(token[0] != '\0');
+}
+
 // ─── Runner ───────────────────────────────────────────────────────────────────
 
 int main(void) {
@@ -227,6 +281,9 @@ int main(void) {
     RUN_TEST(test_image_payload_json);
     RUN_TEST(test_audio_duration_calculation);
     RUN_TEST(test_jwt_refresh_threshold);
+    RUN_TEST(test_base64_no_newlines);
+    RUN_TEST(test_url_null_termination);
+    RUN_TEST(test_empty_token_detection);
     return UNITY_END();
 }
 

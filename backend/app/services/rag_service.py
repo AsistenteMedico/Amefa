@@ -29,12 +29,13 @@ def retrieve_context(query_type: str, query_text: str, top_k: int = 3) -> dict[s
             return {"chunks": rag_hits, "citations": citations}
 
     # Fallback lexical retrieval
-    lowered = query_text.lower()
+    lowered_tokens = set(query_text.lower().split())
     scored: list[tuple[int, dict[str, str]]] = []
     for doc in docs:
         if query_type != "general" and doc["type"] not in {query_type, "general"}:
             continue
-        score = sum(1 for token in lowered.split() if token in doc["text"].lower())
+        doc_lower = doc["text"].lower()
+        score = sum(1 for token in lowered_tokens if token in doc_lower)
         scored.append((score, doc))
     scored.sort(key=lambda item: item[0], reverse=True)
     selected = [item[1] for item in scored[:top_k]]

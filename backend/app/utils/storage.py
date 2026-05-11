@@ -16,7 +16,7 @@ def store_record(kind: str, record_id: str, record: dict[str, Any]) -> None:
     with _lock:
         _store.setdefault(kind, {})[record_id] = record
     if os.getenv("STORAGE_PERSIST", "false").lower() == "true":
-        _persist(kind, record_id, record)
+        threading.Thread(target=_persist, args=(kind, record_id, record), daemon=True).start()
 
 
 def get_record(kind: str, record_id: str) -> dict[str, Any] | None:

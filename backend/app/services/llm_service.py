@@ -1,11 +1,29 @@
 import logging
 import json
 import os
+import atexit
+import threading
 from typing import Any
 
 import httpx
 
 _log = logging.getLogger(__name__)
+
+# Module-level client reused across requests to avoid connection-setup overhead.
+# Guarded by a lock so the lazy initialiser is thread-safe.
+_llm_client: httpx.Client | None = None
+_llm_client_lock = threading.Lock()
+
+
+def _get_llm_client() -> httpx.Client:
+    global _llm_client
+    if _llm_client is None:
+        with _llm_client_lock:
+            if _llm_client is None:
+                timeout = float(os.getenv("AI_LLM_TIMEOUT_SECONDS", "20"))
+                _llm_client = httpx.Client(timeout=timeout)
+                atexit.register(_llm_client.close)
+    return _llm_client
 
 
 def preload_llm_client() -> None:
@@ -94,11 +112,10 @@ def _generate_with_ollama(
     }
 
     try:
-        timeout = float(os.getenv("AI_LLM_TIMEOUT_SECONDS", "20"))
-        with httpx.Client(timeout=timeout) as client:
-            resp = client.post(f"{base_url}/api/generate", json=body)
-            resp.raise_for_status()
-            raw = resp.json().get("response", "")
+        client = _get_llm_client()
+        resp = client.post(f"{base_url}/api/generate", json=body)
+        resp.raise_for_status()
+        raw = resp.json().get("response", "")
 
         parsed = json.loads(raw)
         if not isinstance(parsed, dict):
