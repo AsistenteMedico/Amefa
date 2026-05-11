@@ -226,8 +226,16 @@ Prometheus metrics exposed for this behavior:
 - `ai_consult_degraded_total{modality,stage,reason}`
 - `ai_input_size{modality,metric}`
 - `ai_ocr_fallback_total{from_engine,to_engine,outcome}`
+- `ai_consult_budget_remaining_seconds{modality,stage}`
+- `ai_circuit_breaker_events_total{service,event}`
 
 These limits are designed to cap per-request CPU/memory cost and protect throughput under load.
+
+Recommended tuning checks:
+- Compare p50/p95/p99 on `ai_stage_duration_seconds` by modality and stage.
+- Track degradation ratio using `ai_consult_degraded_total` per stage.
+- Validate whether stage budgets are too aggressive with `ai_consult_budget_remaining_seconds` distributions.
+- Monitor breaker pressure with `ai_circuit_breaker_events_total{event="open"|"fast_fail"}`.
 
 #### Storage Persistence
 

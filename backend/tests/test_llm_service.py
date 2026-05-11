@@ -141,6 +141,7 @@ def test_llm_circuit_breaker_opens_and_fast_fails(monkeypatch) -> None:
     llm_service.close_llm_client()
     client = _AlwaysHTTP503LLMClient()
     now = {"value": 100.0}
+    events: list[str] = []
 
     monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_ENABLED", "true")
     monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD", "2")
@@ -149,6 +150,7 @@ def test_llm_circuit_breaker_opens_and_fast_fails(monkeypatch) -> None:
     monkeypatch.setattr(llm_service, "_llm_now", lambda: now["value"])
     monkeypatch.setattr(llm_service, "_get_llm_client", lambda: client)
     monkeypatch.setattr(llm_service, "_llm_sleep", lambda _seconds: None)
+    monkeypatch.setattr(llm_service, "_llm_breaker_metric", lambda event: events.append(event))
 
     out1 = llm_service._generate_with_ollama(
         query_type="general",
@@ -182,6 +184,8 @@ def test_llm_circuit_breaker_opens_and_fast_fails(monkeypatch) -> None:
     assert out2 is None
     assert out3 is None
     assert client.calls == 2
+    assert "open" in events
+    assert "fast_fail" in events
 
 
 def test_llm_circuit_breaker_allows_after_cooldown(monkeypatch) -> None:
@@ -235,3 +239,15 @@ def test_llm_circuit_breaker_allows_after_cooldown(monkeypatch) -> None:
     )
     assert third is None
     assert client.calls == 2
+
+
+def test_llm_circuit_breaker_emits_close_on_success(monkeypatch) -> None:
+    events: list[str] = []
+    monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_ENABLED", "true")
+    monkeypatch.setattr(llm_service, "_llm_breaker_metric", lambda event: events.append(event))
+
+    llm_service._llm_breaker_failure_count = 1
+    llm_service._llm_breaker_open_until = 123.0
+    llm_service._llm_breaker_on_success()
+
+    assert "close" in events

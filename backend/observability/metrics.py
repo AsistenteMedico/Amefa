@@ -46,6 +46,16 @@ AI_OCR_FALLBACK_COUNTER = Counter(
     "OCR fallback outcomes by engine",
     ["from_engine", "to_engine", "outcome"],
 )
+AI_CIRCUIT_BREAKER_EVENTS = Counter(
+    "ai_circuit_breaker_events_total",
+    "Circuit breaker events for AI integrations",
+    ["service", "event"],
+)
+AI_CONSULT_BUDGET_REMAINING = Histogram(
+    "ai_consult_budget_remaining_seconds",
+    "Remaining consult budget seen before each stage decision",
+    ["modality", "stage"],
+)
 logger = logging.getLogger("backend.http")
 
 
@@ -87,3 +97,11 @@ def observe_ai_input_size(modality: str, metric: str, value: float) -> None:
 
 def inc_ai_ocr_fallback(from_engine: str, to_engine: str, outcome: str) -> None:
     AI_OCR_FALLBACK_COUNTER.labels(from_engine, to_engine, outcome).inc()
+
+
+def inc_ai_circuit_breaker_event(service: str, event: str) -> None:
+    AI_CIRCUIT_BREAKER_EVENTS.labels(service, event).inc()
+
+
+def observe_ai_consult_budget_remaining(modality: str, stage: str, remaining_seconds: float) -> None:
+    AI_CONSULT_BUDGET_REMAINING.labels(modality, stage).observe(max(0.0, float(remaining_seconds)))

@@ -20,11 +20,13 @@ from backend.app.utils.storage import get_record, store_record
 try:
     from backend.observability.metrics import (
         inc_ai_consult_degraded as _inc_ai_consult_degraded,
+        observe_ai_consult_budget_remaining as _observe_ai_consult_budget_remaining,
         observe_ai_input_size as _observe_ai_input_size,
         observe_ai_stage_latency as _observe_ai_stage_latency,
     )
 except Exception:  # pragma: no cover
     _inc_ai_consult_degraded = None  # type: ignore[assignment]
+    _observe_ai_consult_budget_remaining = None  # type: ignore[assignment]
     _observe_ai_input_size = None  # type: ignore[assignment]
     _observe_ai_stage_latency = None  # type: ignore[assignment]
 
@@ -93,6 +95,12 @@ def _observe_input_metric(modality: str, metric: str, value: float) -> None:
     _observe_ai_input_size(modality, metric, value)
 
 
+def _observe_budget_metric(modality: str, stage: str, remaining_seconds: float) -> None:
+    if _observe_ai_consult_budget_remaining is None:
+        return
+    _observe_ai_consult_budget_remaining(modality, stage, remaining_seconds)
+
+
 def _run_stage(modality: str, stage: str, fn):
     started = time.perf_counter()
     result = fn()
@@ -100,8 +108,9 @@ def _run_stage(modality: str, stage: str, fn):
     return result
 
 
-def _should_skip_stage(budget: _ConsultBudget, stage_name: str, required_seconds: float) -> bool:
+def _should_skip_stage(modality: str, budget: _ConsultBudget, stage_name: str, required_seconds: float) -> bool:
     remaining = budget.remaining()
+    _observe_budget_metric(modality, stage_name, remaining)
     if remaining <= 0:
         _log.warning("Consult budget exhausted; skipping stage=%s", stage_name)
         return True
@@ -157,7 +166,7 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
     validate_audio_max_bytes(raw_audio, label="consult_audio")
     _observe_input_metric("audio", "audio_bytes", len(raw_audio))
 
-    if _should_skip_stage(budget, "stt", _consult_budget_stage_stt_seconds()):
+    if _should_skip_stage("audio", budget, "stt", _consult_budget_stage_stt_seconds()):
         _inc_degraded_metric("audio", "stt", "budget")
         transcript = (payload.transcript_hint or "").strip()
         stt_conf = 0.20
@@ -172,7 +181,7 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
 
     _observe_input_metric("audio", "prompt_chars", len(transcript))
 
-    if _should_skip_stage(budget, "rag", _consult_budget_stage_rag_seconds()):
+    if _should_skip_stage("audio", budget, "rag", _consult_budget_stage_rag_seconds()):
         _inc_degraded_metric("audio", "rag", "budget")
         rag_chunks = []
         citations = []
@@ -187,7 +196,7 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
 
         rag_chunks, citations, summary = _run_stage("audio", "rag", _run_rag_stage)
 
-    if _should_skip_stage(budget, "llm", _consult_budget_stage_llm_seconds()):
+    if _should_skip_stage("audio", budget, "llm", _consult_budget_stage_llm_seconds()):
         _inc_degraded_metric("audio", "llm", "budget")
         structured = _structured_budget_fallback(
             query_type=payload.query_type,
@@ -243,7 +252,7 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
     _observe_input_metric("image", "image_bytes", len(raw_image))
     _observe_input_metric("image", "image_pixels", float(width * height))
 
-    if _should_skip_stage(budget, "ocr", _consult_budget_stage_ocr_seconds()):
+    if _should_skip_stage("image", budget, "ocr", _consult_budget_stage_ocr_seconds()):
         _inc_degraded_metric("image", "ocr", "budget")
         ocr_text = (payload.ocr_hint or "").strip()
         ocr_conf = 0.20 if ocr_text else 0.10
@@ -257,7 +266,7 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
     text_for_assessment = " ".join(part for part in [payload.question or "", ocr_text] if part)
     _observe_input_metric("image", "prompt_chars", len(text_for_assessment))
     urgency, action = assess_urgency(text_for_assessment)
-    if _should_skip_stage(budget, "rag", _consult_budget_stage_rag_seconds()):
+    if _should_skip_stage("image", budget, "rag", _consult_budget_stage_rag_seconds()):
         _inc_degraded_metric("image", "rag", "budget")
         rag_chunks = []
         citations = []
@@ -272,7 +281,7 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
 
         rag_chunks, citations, summary = _run_stage("image", "rag", _run_rag_stage)
 
-    if _should_skip_stage(budget, "llm", _consult_budget_stage_llm_seconds()):
+    if _should_skip_stage("image", budget, "llm", _consult_budget_stage_llm_seconds()):
         _inc_degraded_metric("image", "llm", "budget")
         structured = _structured_budget_fallback(
             query_type=payload.query_type,

@@ -12,6 +12,11 @@ try:
 except Exception:  # pragma: no cover — metrics may be unavailable in unit tests
     _AI_RETRY_COUNTER = None  # type: ignore[assignment]
 
+try:
+    from observability.metrics import inc_ai_circuit_breaker_event as _inc_ai_circuit_breaker_event
+except Exception:  # pragma: no cover
+    _inc_ai_circuit_breaker_event = None  # type: ignore[assignment]
+
 _log = logging.getLogger(__name__)
 
 # Module-level client reused across requests to avoid connection-setup overhead.
@@ -127,8 +132,20 @@ def _llm_breaker_reset() -> None:
         _llm_breaker_open_until = 0.0
 
 
+def _llm_breaker_metric(event: str) -> None:
+    if _inc_ai_circuit_breaker_event is None:
+        return
+    _inc_ai_circuit_breaker_event("llm", event)
+
+
 def _llm_breaker_on_success() -> None:
-    _llm_breaker_reset()
+    global _llm_breaker_failure_count, _llm_breaker_open_until
+    with _llm_breaker_lock:
+        had_state = _llm_breaker_failure_count > 0 or _llm_breaker_open_until > 0.0
+        _llm_breaker_failure_count = 0
+        _llm_breaker_open_until = 0.0
+    if had_state:
+        _llm_breaker_metric("close")
 
 
 def _llm_breaker_on_failure(base_url: str, model: str, query_type: str) -> None:
@@ -144,6 +161,8 @@ def _llm_breaker_on_failure(base_url: str, model: str, query_type: str) -> None:
         cooldown = _llm_breaker_cooldown_seconds()
         _llm_breaker_open_until = _llm_now() + cooldown
         _llm_breaker_failure_count = 0
+
+    _llm_breaker_metric("open")
 
     _log.warning(
         "LLM circuit breaker opened base_url=%s model=%s query_type=%s cooldown=%.1fs",
@@ -202,6 +221,7 @@ def _generate_with_ollama(
     model = os.getenv("AI_LLM_MODEL", "llama3.1:8b-instruct")
 
     if _llm_breaker_is_open():
+        _llm_breaker_metric("fast_fail")
         _log.warning(
             "LLM circuit breaker open, fast-fail base_url=%s model=%s query_type=%s",
             base_url,

@@ -143,6 +143,7 @@ def test_tts_circuit_breaker_opens_and_fast_fails(monkeypatch) -> None:
     tts_service.close_tts_client()
     client = _AlwaysHTTP503TTSClient()
     now = {"value": 100.0}
+    events: list[str] = []
 
     monkeypatch.setenv("AI_TTS_ENABLED", "true")
     monkeypatch.setenv("AI_TTS_CIRCUIT_BREAKER_ENABLED", "true")
@@ -152,6 +153,7 @@ def test_tts_circuit_breaker_opens_and_fast_fails(monkeypatch) -> None:
     monkeypatch.setattr(tts_service, "_tts_now", lambda: now["value"])
     monkeypatch.setattr(tts_service, "_get_tts_client", lambda: client)
     monkeypatch.setattr(tts_service, "_tts_sleep", lambda _seconds: None)
+    monkeypatch.setattr(tts_service, "_tts_breaker_metric", lambda event: events.append(event))
 
     out1 = tts_service.synthesize_speech("hola", language="es")
     out2 = tts_service.synthesize_speech("hola", language="es")
@@ -161,6 +163,8 @@ def test_tts_circuit_breaker_opens_and_fast_fails(monkeypatch) -> None:
     assert out2 == b""
     assert out3 == b""
     assert client.calls == 2
+    assert "open" in events
+    assert "fast_fail" in events
 
 
 def test_tts_circuit_breaker_allows_after_cooldown(monkeypatch) -> None:
@@ -189,3 +193,15 @@ def test_tts_circuit_breaker_allows_after_cooldown(monkeypatch) -> None:
     third = tts_service.synthesize_speech("hola", language="es")
     assert third == b""
     assert client.calls == 2
+
+
+def test_tts_circuit_breaker_emits_close_on_success(monkeypatch) -> None:
+    events: list[str] = []
+    monkeypatch.setenv("AI_TTS_CIRCUIT_BREAKER_ENABLED", "true")
+    monkeypatch.setattr(tts_service, "_tts_breaker_metric", lambda event: events.append(event))
+
+    tts_service._tts_breaker_failure_count = 1
+    tts_service._tts_breaker_open_until = 123.0
+    tts_service._tts_breaker_on_success()
+
+    assert "close" in events

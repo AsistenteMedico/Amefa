@@ -288,3 +288,22 @@ def test_consult_image_records_input_metrics(client, auth_headers, monkeypatch: 
     assert ("image", "image_bytes") in recorded
     assert ("image", "image_pixels") in recorded
     assert ("image", "prompt_chars") in recorded
+
+
+def test_consult_audio_records_budget_remaining_metrics(client, auth_headers, monkeypatch: pytest.MonkeyPatch) -> None:
+    budget_calls: list[tuple[str, str, float]] = []
+    monkeypatch.setattr(
+        consult_service,
+        "_observe_budget_metric",
+        lambda modality, stage, remaining: budget_calls.append((modality, stage, float(remaining))),
+    )
+
+    payload = _audio_payload()
+    payload["transcript_hint"] = "dolor de garganta"
+    response = client.post("/consult/audio", json=payload, headers=auth_headers)
+
+    assert response.status_code == 200
+    stages = {(m, s) for m, s, _ in budget_calls}
+    assert ("audio", "stt") in stages
+    assert ("audio", "rag") in stages
+    assert ("audio", "llm") in stages

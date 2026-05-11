@@ -19,6 +19,11 @@ try:
 except Exception:  # pragma: no cover
     _AI_RETRY_COUNTER = None  # type: ignore[assignment]
 
+try:
+    from observability.metrics import inc_ai_circuit_breaker_event as _inc_ai_circuit_breaker_event
+except Exception:  # pragma: no cover
+    _inc_ai_circuit_breaker_event = None  # type: ignore[assignment]
+
 
 _log = logging.getLogger(__name__)
 _tts_client: httpx.Client | None = None
@@ -109,8 +114,20 @@ def _tts_breaker_reset() -> None:
         _tts_breaker_open_until = 0.0
 
 
+def _tts_breaker_metric(event: str) -> None:
+    if _inc_ai_circuit_breaker_event is None:
+        return
+    _inc_ai_circuit_breaker_event("tts", event)
+
+
 def _tts_breaker_on_success() -> None:
-    _tts_breaker_reset()
+    global _tts_breaker_failure_count, _tts_breaker_open_until
+    with _tts_breaker_lock:
+        had_state = _tts_breaker_failure_count > 0 or _tts_breaker_open_until > 0.0
+        _tts_breaker_failure_count = 0
+        _tts_breaker_open_until = 0.0
+    if had_state:
+        _tts_breaker_metric("close")
 
 
 def _tts_breaker_on_failure(base_url: str) -> None:
@@ -126,6 +143,8 @@ def _tts_breaker_on_failure(base_url: str) -> None:
         cooldown = _tts_breaker_cooldown_seconds()
         _tts_breaker_open_until = _tts_now() + cooldown
         _tts_breaker_failure_count = 0
+
+    _tts_breaker_metric("open")
 
     _log.warning("TTS circuit breaker opened base_url=%s cooldown=%.1fs", base_url, cooldown)
 
@@ -169,6 +188,7 @@ def preload_tts_client() -> None:
 
     base_url = _get_tts_url()
     if _tts_breaker_is_open():
+        _tts_breaker_metric("fast_fail")
         _log.warning("TTS circuit breaker open, skipping preload base_url=%s", base_url)
         return
 
@@ -259,6 +279,7 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
     base_url = _get_tts_url()
 
     if _tts_breaker_is_open():
+        _tts_breaker_metric("fast_fail")
         _log.warning("TTS circuit breaker open, fast-fail base_url=%s language=%s", base_url, language)
         return b""
 
