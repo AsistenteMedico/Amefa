@@ -6,6 +6,7 @@ from io import BytesIO
 from PIL import Image
 
 _log = logging.getLogger(__name__)
+_NO_TEXT_CONFIDENCE = 0.10
 
 
 def extract_text_from_image(raw: bytes, ocr_hint: str | None = None) -> tuple[str, float]:
@@ -93,13 +94,11 @@ def _extract_with_easyocr(raw: bytes) -> tuple[str, float]:
         return "", 0.0
 
     try:
-        with Image.open(BytesIO(raw)) as image:
-            rgb = image.convert("RGB")
-            np_image = np.array(rgb)
+        np_image = _image_to_rgb_array(raw, np)
 
         result = reader.readtext(np_image, detail=1, paragraph=False)
         if not result:
-            return "", 0.10
+            return "", _NO_TEXT_CONFIDENCE
 
         texts: list[str] = []
         scores: list[float] = []
@@ -112,12 +111,7 @@ def _extract_with_easyocr(raw: bytes) -> tuple[str, float]:
             texts.append(text)
             scores.append(float(item[2]))
 
-        if not texts:
-            return "", 0.10
-
-        merged = " ".join(texts)
-        avg_score = sum(scores) / max(len(scores), 1)
-        return merged, max(0.2, min(avg_score, 0.99))
+        return _finalize_ocr_output(texts, scores)
     except Exception as exc:
         _log.warning("OCR: error con EasyOCR: %s", exc, exc_info=True)
         return "", 0.0
@@ -140,7 +134,7 @@ def _extract_with_tesseract(raw: bytes) -> tuple[str, float]:
             lang = os.getenv("AI_OCR_TESSERACT_LANG", "spa+eng")
             text = pytesseract.image_to_string(rgb, lang=lang).strip()
             if not text:
-                return "", 0.10
+                return "", _NO_TEXT_CONFIDENCE
 
             # Compute a soft confidence from OCR TSV metadata.
             data = pytesseract.image_to_data(rgb, lang=lang, output_type=pytesseract.Output.DICT)
@@ -154,7 +148,7 @@ def _extract_with_tesseract(raw: bytes) -> tuple[str, float]:
                     conf_values.append(conf / 100.0)
 
             avg_score = sum(conf_values) / max(len(conf_values), 1) if conf_values else 0.65
-            return text, max(0.2, min(avg_score, 0.99))
+            return text, _clamp_confidence(avg_score)
     except Exception as exc:
         _log.warning("OCR: error con Tesseract: %s", exc, exc_info=True)
         return "", 0.0
@@ -173,13 +167,11 @@ def _extract_with_paddle(raw: bytes) -> tuple[str, float]:
         return "", 0.0
 
     try:
-        with Image.open(BytesIO(raw)) as image:
-            rgb = image.convert("RGB")
-            np_image = np.array(rgb)
+        np_image = _image_to_rgb_array(raw, np)
 
         result = ocr.ocr(np_image, cls=True)
         if not result:
-            return "", 0.10
+            return "", _NO_TEXT_CONFIDENCE
 
         texts: list[str] = []
         scores: list[float] = []
@@ -190,15 +182,28 @@ def _extract_with_paddle(raw: bytes) -> tuple[str, float]:
                     texts.append(content.strip())
                     scores.append(float(score))
 
-        if not texts:
-            return "", 0.10
-
-        merged = " ".join(t for t in texts if t)
-        avg_score = sum(scores) / max(len(scores), 1)
-        return merged, max(0.2, min(avg_score, 0.99))
+        return _finalize_ocr_output(texts, scores)
     except Exception as exc:
         _log.warning("OCR: error durante extraccion de texto: %s", exc, exc_info=True)
         return "", 0.0
+
+
+def _image_to_rgb_array(raw: bytes, np_module):
+    with Image.open(BytesIO(raw)) as image:
+        return np_module.array(image.convert("RGB"))
+
+
+def _clamp_confidence(score: float) -> float:
+    return max(0.2, min(float(score), 0.99))
+
+
+def _finalize_ocr_output(texts: list[str], scores: list[float]) -> tuple[str, float]:
+    merged = " ".join(t.strip() for t in texts if t and str(t).strip())
+    if not merged:
+        return "", _NO_TEXT_CONFIDENCE
+
+    avg_score = sum(scores) / max(len(scores), 1) if scores else 0.65
+    return merged, _clamp_confidence(avg_score)
 
 
 @lru_cache(maxsize=1)
