@@ -17,7 +17,7 @@ from backend.observability.tracing import configure_tracing
 from backend.app.services.ocr_service import preload_ocr_model
 from backend.app.services.stt_service import preload_stt_model
 from backend.app.services.rag_service import preload_rag_index
-from backend.app.services.llm_service import preload_llm_client
+from backend.app.services.llm_service import close_llm_client, preload_llm_client
 from backend.app.services.tts_service import preload_tts_client
 from backend.security.cors import get_allowed_origins
 from backend.security.jwt_handler import create_access_token, decode_token, token_ttl_seconds
@@ -35,7 +35,8 @@ async def lifespan(_app: FastAPI):
         preload_llm_client()
         preload_tts_client()
     yield
-    # ── shutdown (nothing to release) ─────────────────────────────────────────
+    # ── shutdown ───────────────────────────────────────────────────────────────
+    close_llm_client()
 
 
 configure_logging()

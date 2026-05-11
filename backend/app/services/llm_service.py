@@ -1,7 +1,6 @@
 import logging
 import json
 import os
-import atexit
 import threading
 from typing import Any
 
@@ -12,23 +11,41 @@ _log = logging.getLogger(__name__)
 # Module-level client reused across requests to avoid connection-setup overhead.
 # Guarded by a lock so the lazy initialiser is thread-safe.
 _llm_client: httpx.Client | None = None
+_llm_client_timeout: float | None = None
 _llm_client_lock = threading.Lock()
 
 
 def _get_llm_client() -> httpx.Client:
-    global _llm_client
-    if _llm_client is None:
-        with _llm_client_lock:
-            if _llm_client is None:
-                timeout = float(os.getenv("AI_LLM_TIMEOUT_SECONDS", "20"))
-                _llm_client = httpx.Client(timeout=timeout)
-                atexit.register(_llm_client.close)
-    return _llm_client
+    global _llm_client, _llm_client_timeout
+    timeout = float(os.getenv("AI_LLM_TIMEOUT_SECONDS", "20"))
+
+    with _llm_client_lock:
+        # Rebuild client if timeout changed at runtime.
+        if _llm_client is not None and _llm_client_timeout != timeout:
+            _llm_client.close()
+            _llm_client = None
+            _llm_client_timeout = None
+
+        if _llm_client is None:
+            _llm_client = httpx.Client(timeout=timeout)
+            _llm_client_timeout = timeout
+
+        return _llm_client
+
+
+def close_llm_client() -> None:
+    """Close the shared LLM client, used on app shutdown and in tests."""
+    global _llm_client, _llm_client_timeout
+    with _llm_client_lock:
+        if _llm_client is not None:
+            _llm_client.close()
+            _llm_client = None
+            _llm_client_timeout = None
 
 
 def preload_llm_client() -> None:
-    # No eager network calls on startup; keep this as a compatibility hook.
-    return
+    # Keep startup hook lightweight, but create HTTP client so first LLM request is faster.
+    _get_llm_client()
 
 
 def generate_structured_clinical_response(

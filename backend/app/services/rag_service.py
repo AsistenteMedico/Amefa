@@ -76,9 +76,6 @@ def summarize_context(query_type: str, transcript: str, ocr_text: str, rag_chunk
 
 
 def _ensure_rag_ready() -> bool:
-    if _RAG_STATE["ready"]:
-        return True
-
     with _RAG_LOCK:
         if _RAG_STATE["ready"]:
             return True
@@ -115,14 +112,21 @@ def _ensure_rag_ready() -> bool:
             return False
 
 
+def _get_rag_runtime_snapshot() -> tuple[list[dict[str, str]], object | None, object | None]:
+    """Return an immutable view of runtime objects to avoid partial reads across threads."""
+    with _RAG_LOCK:
+        docs = list(_RAG_STATE["docs"]) if isinstance(_RAG_STATE["docs"], list) else []
+        index = _RAG_STATE["index"]
+        embedder = _RAG_STATE["embedder"]
+    return docs, index, embedder
+
+
 def _retrieve_with_faiss(query_text: str, top_k: int) -> list[dict[str, object]]:
     try:
         import faiss
         import numpy as np
 
-        docs = _RAG_STATE["docs"]
-        index = _RAG_STATE["index"]
-        embedder = _RAG_STATE["embedder"]
+        docs, index, embedder = _get_rag_runtime_snapshot()
         if not docs or index is None or embedder is None:
             return []
 
