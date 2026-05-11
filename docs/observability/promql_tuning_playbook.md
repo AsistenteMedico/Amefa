@@ -52,6 +52,27 @@ URLs:
 - Alertmanager: `http://localhost:9093`
 - Grafana: `http://localhost:3000` (admin/admin)
 
+Health-check rapido del stack:
+
+```bash
+bash check_observability.sh
+```
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File check_observability.ps1
+```
+
+```powershell
+check_observability.bat
+```
+
+Opciones utiles:
+- `--prometheus-url http://localhost:9090`
+- `--alertmanager-url http://localhost:9093`
+- `--grafana-url http://localhost:3000`
+- `--grafana-user admin --grafana-password admin`
+- `--prometheus-job amefa-backend`
+
 Nota:
 - El scrape target por defecto es `host.docker.internal:8000`.
 - Si tu backend escucha en otro host/puerto, ajusta `docs/observability/stack/prometheus/prometheus.yml`.

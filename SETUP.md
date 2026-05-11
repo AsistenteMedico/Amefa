@@ -249,6 +249,9 @@ Detailed PromQL queries and tuning workflow:
 - Observability launcher (Linux/macOS): `start_observability.sh`
 - Observability launcher (Windows): `start_observability.ps1`
 - Observability launcher (Windows double-click): `start_observability.bat`
+- Observability health check (Linux/macOS): `check_observability.sh`
+- Observability health check (Windows): `check_observability.ps1`
+- Observability health check (Windows double-click): `check_observability.bat`
 
 #### Storage Persistence
 
