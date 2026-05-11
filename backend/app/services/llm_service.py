@@ -136,6 +136,7 @@ def _generate_with_ollama(
 
         parsed = json.loads(raw)
         if not isinstance(parsed, dict):
+            _log.warning("LLM invalid response type base_url=%s model=%s query_type=%s", base_url, model, query_type)
             return None
 
         answer = str(parsed.get("patient_friendly_answer", "")).strip()
@@ -145,6 +146,7 @@ def _generate_with_ollama(
         conf = str(parsed.get("confidence", "0.70")).strip() or "0.70"
 
         if not answer:
+            _log.warning("LLM empty patient_friendly_answer base_url=%s model=%s query_type=%s", base_url, model, query_type)
             return None
 
         return {
@@ -155,16 +157,36 @@ def _generate_with_ollama(
             "confidence": conf,
         }
     except json.JSONDecodeError as exc:
-        _log.warning("LLM: respuesta no es JSON valido: %s", exc)
+        _log.warning("LLM JSON decode error base_url=%s model=%s query_type=%s error=%s", base_url, model, query_type, exc)
         return None
     except httpx.HTTPStatusError as exc:
-        _log.warning("LLM: error HTTP %s desde Ollama: %s", exc.response.status_code, exc)
+        _log.warning(
+            "LLM HTTP error base_url=%s model=%s query_type=%s status=%s error=%s",
+            base_url,
+            model,
+            query_type,
+            exc.response.status_code,
+            exc,
+        )
         return None
     except httpx.RequestError as exc:
-        _log.warning("LLM: no se pudo conectar con Ollama (%s): %s", base_url, exc)
+        _log.warning(
+            "LLM request error base_url=%s model=%s query_type=%s error=%s",
+            base_url,
+            model,
+            query_type,
+            exc,
+        )
         return None
     except Exception as exc:
-        _log.warning("LLM: error inesperado en generacion: %s", exc, exc_info=True)
+        _log.warning(
+            "LLM unexpected error base_url=%s model=%s query_type=%s error=%s",
+            base_url,
+            model,
+            query_type,
+            exc,
+            exc_info=True,
+        )
         return None
 
 
