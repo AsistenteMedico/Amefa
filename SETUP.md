@@ -162,6 +162,7 @@ CORS_ALLOWED_ORIGINS=https://localhost,https://192.168.1.100,https://app.healthc
 | `AI_LLM_TIMEOUT_SECONDS` | `20` | Timeout for LLM response (5-120 seconds) |
 | `AI_LLM_RETRY_ATTEMPTS` | `3` | Retries on transient errors (408, 429, 5xx). Range: 1-5 |
 | `AI_LLM_RETRY_BACKOFF_SECONDS` | `0.15` | Base exponential backoff between retries |
+| `AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS` | `0.60` | Upper bound for cumulative retry sleep per LLM request |
 | `AI_LLM_CIRCUIT_BREAKER_ENABLED` | `true` | Enable fast-fail circuit breaker for degraded LLM service |
 | `AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `5` | Consecutive failed requests required to open breaker |
 | `AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS` | `20` | Cooldown while breaker stays open before allowing retries |
@@ -191,6 +192,7 @@ ollama pull llama3.1:8b-instruct
 | `AI_TTS_TIMEOUT_SECONDS` | `30` | Timeout for TTS (5-120 seconds) |
 | `AI_TTS_RETRY_ATTEMPTS` | `3` | Retries on transient errors (408, 429, 5xx). Range: 1-5 |
 | `AI_TTS_RETRY_BACKOFF_SECONDS` | `0.12` | Base exponential backoff between retries |
+| `AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS` | `0.50` | Upper bound for cumulative retry sleep per TTS request |
 | `AI_TTS_CIRCUIT_BREAKER_ENABLED` | `true` | Enable fast-fail circuit breaker for degraded TTS service |
 | `AI_TTS_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `5` | Consecutive failed requests required to open breaker |
 | `AI_TTS_CIRCUIT_BREAKER_COOLDOWN_SECONDS` | `20` | Cooldown while breaker stays open before allowing retries |

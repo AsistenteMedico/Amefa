@@ -67,9 +67,25 @@ def _tts_backoff_seconds(attempt: int) -> float:
     return _tts_backoff_base_seconds() * (2 ** max(0, attempt - 1))
 
 
+def _tts_max_total_backoff_seconds() -> float:
+    try:
+        value = float(os.getenv("AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS", "0.50"))
+    except ValueError:
+        value = 0.50
+    return max(0.0, min(value, 10.0))
+
+
 def _tts_sleep(seconds: float) -> None:
     if seconds > 0:
         time.sleep(seconds)
+
+
+def _tts_capped_backoff(attempt: int, slept_so_far: float) -> float:
+    planned = _tts_backoff_seconds(attempt)
+    remaining = _tts_max_total_backoff_seconds() - slept_so_far
+    if remaining <= 0.0:
+        return 0.0
+    return min(planned, remaining)
 
 
 def _tts_should_retry_status(status_code: int) -> bool:
@@ -194,6 +210,7 @@ def preload_tts_client() -> None:
 
     attempts = _tts_retry_attempts()
     client = _get_tts_client()
+    slept_so_far = 0.0
 
     for attempt in range(1, attempts + 1):
         try:
@@ -215,7 +232,7 @@ def preload_tts_client() -> None:
                 _tts_breaker_on_failure(base_url)
                 return
 
-            delay = _tts_backoff_seconds(attempt)
+            delay = _tts_capped_backoff(attempt, slept_so_far)
             _log.warning(
                 "TTS preload transient HTTP error, retrying base_url=%s status=%s attempt=%s/%s backoff=%.3fs",
                 base_url,
@@ -226,7 +243,9 @@ def preload_tts_client() -> None:
             )
             if _AI_RETRY_COUNTER is not None:
                 _AI_RETRY_COUNTER.labels("tts", "retried").inc()
-            _tts_sleep(delay)
+            if delay > 0:
+                _tts_sleep(delay)
+                slept_so_far += delay
         except httpx.RequestError as exc:
             if attempt >= attempts:
                 _log.warning(
@@ -239,7 +258,7 @@ def preload_tts_client() -> None:
                 _tts_breaker_on_failure(base_url)
                 return
 
-            delay = _tts_backoff_seconds(attempt)
+            delay = _tts_capped_backoff(attempt, slept_so_far)
             _log.warning(
                 "TTS preload transient request error, retrying base_url=%s attempt=%s/%s backoff=%.3fs error=%s",
                 base_url,
@@ -250,7 +269,9 @@ def preload_tts_client() -> None:
             )
             if _AI_RETRY_COUNTER is not None:
                 _AI_RETRY_COUNTER.labels("tts", "retried").inc()
-            _tts_sleep(delay)
+            if delay > 0:
+                _tts_sleep(delay)
+                slept_so_far += delay
         except Exception as exc:
             _log.warning("TTS preload unexpected error base_url=%s attempt=%s/%s error=%s", base_url, attempt, attempts, exc, exc_info=True)
             return
@@ -295,6 +316,7 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
         client = _get_tts_client()
         attempts = _tts_retry_attempts()
         resp: httpx.Response | None = None
+        slept_so_far = 0.0
 
         for attempt in range(1, attempts + 1):
             try:
@@ -320,7 +342,7 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
                     _tts_breaker_on_failure(base_url)
                     return b""
 
-                delay = _tts_backoff_seconds(attempt)
+                delay = _tts_capped_backoff(attempt, slept_so_far)
                 _log.warning(
                     "TTS transient HTTP error, retrying base_url=%s status=%s voice=%s language=%s attempt=%s/%s backoff=%.3fs",
                     base_url,
@@ -333,7 +355,9 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
                 )
                 if _AI_RETRY_COUNTER is not None:
                     _AI_RETRY_COUNTER.labels("tts", "retried").inc()
-                _tts_sleep(delay)
+                if delay > 0:
+                    _tts_sleep(delay)
+                    slept_so_far += delay
             except httpx.RequestError as exc:
                 if attempt >= attempts:
                     _log.warning(
@@ -350,7 +374,7 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
                     _tts_breaker_on_failure(base_url)
                     return b""
 
-                delay = _tts_backoff_seconds(attempt)
+                delay = _tts_capped_backoff(attempt, slept_so_far)
                 _log.warning(
                     "TTS transient request error, retrying base_url=%s voice=%s language=%s attempt=%s/%s backoff=%.3fs error=%s",
                     base_url,
@@ -363,7 +387,9 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
                 )
                 if _AI_RETRY_COUNTER is not None:
                     _AI_RETRY_COUNTER.labels("tts", "retried").inc()
-                _tts_sleep(delay)
+                if delay > 0:
+                    _tts_sleep(delay)
+                    slept_so_far += delay
 
         if resp is None:
             return b""

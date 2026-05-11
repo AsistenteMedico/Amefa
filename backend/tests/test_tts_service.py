@@ -205,3 +205,22 @@ def test_tts_circuit_breaker_emits_close_on_success(monkeypatch) -> None:
     tts_service._tts_breaker_on_success()
 
     assert "close" in events
+
+
+def test_tts_retry_backoff_total_is_capped(monkeypatch) -> None:
+    client = _AlwaysHTTP503TTSClient()
+    sleeps: list[float] = []
+
+    monkeypatch.setenv("AI_TTS_ENABLED", "true")
+    monkeypatch.setenv("AI_TTS_CIRCUIT_BREAKER_ENABLED", "false")
+    monkeypatch.setenv("AI_TTS_RETRY_ATTEMPTS", "5")
+    monkeypatch.setenv("AI_TTS_RETRY_BACKOFF_SECONDS", "0.2")
+    monkeypatch.setenv("AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS", "0.25")
+    monkeypatch.setattr(tts_service, "_get_tts_client", lambda: client)
+    monkeypatch.setattr(tts_service, "_tts_sleep", lambda seconds: sleeps.append(seconds))
+
+    out = tts_service.synthesize_speech("hola", language="es")
+
+    assert out == b""
+    assert client.calls == 5
+    assert sum(sleeps) <= 0.250001

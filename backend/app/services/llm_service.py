@@ -85,9 +85,25 @@ def _llm_backoff_seconds(attempt: int) -> float:
     return _llm_backoff_base_seconds() * (2 ** max(0, attempt - 1))
 
 
+def _llm_max_total_backoff_seconds() -> float:
+    try:
+        value = float(os.getenv("AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS", "0.60"))
+    except ValueError:
+        value = 0.60
+    return max(0.0, min(value, 10.0))
+
+
 def _llm_sleep(seconds: float) -> None:
     if seconds > 0:
         time.sleep(seconds)
+
+
+def _llm_capped_backoff(attempt: int, slept_so_far: float) -> float:
+    planned = _llm_backoff_seconds(attempt)
+    remaining = _llm_max_total_backoff_seconds() - slept_so_far
+    if remaining <= 0.0:
+        return 0.0
+    return min(planned, remaining)
 
 
 def _llm_should_retry_status(status_code: int) -> bool:
@@ -267,6 +283,7 @@ def _generate_with_ollama(
         client = _get_llm_client()
         attempts = _llm_retry_attempts()
         resp: httpx.Response | None = None
+        slept_so_far = 0.0
 
         for attempt in range(1, attempts + 1):
             try:
@@ -292,7 +309,7 @@ def _generate_with_ollama(
                     _llm_breaker_on_failure(base_url, model, query_type)
                     return None
 
-                delay = _llm_backoff_seconds(attempt)
+                delay = _llm_capped_backoff(attempt, slept_so_far)
                 _log.warning(
                     "LLM transient HTTP error, retrying base_url=%s model=%s query_type=%s status=%s attempt=%s/%s backoff=%.3fs",
                     base_url,
@@ -305,7 +322,9 @@ def _generate_with_ollama(
                 )
                 if _AI_RETRY_COUNTER is not None:
                     _AI_RETRY_COUNTER.labels("llm", "retried").inc()
-                _llm_sleep(delay)
+                if delay > 0:
+                    _llm_sleep(delay)
+                    slept_so_far += delay
             except httpx.RequestError as exc:
                 if attempt >= attempts:
                     _log.warning(
@@ -322,7 +341,7 @@ def _generate_with_ollama(
                     _llm_breaker_on_failure(base_url, model, query_type)
                     return None
 
-                delay = _llm_backoff_seconds(attempt)
+                delay = _llm_capped_backoff(attempt, slept_so_far)
                 _log.warning(
                     "LLM transient request error, retrying base_url=%s model=%s query_type=%s attempt=%s/%s backoff=%.3fs error=%s",
                     base_url,
@@ -335,7 +354,9 @@ def _generate_with_ollama(
                 )
                 if _AI_RETRY_COUNTER is not None:
                     _AI_RETRY_COUNTER.labels("llm", "retried").inc()
-                _llm_sleep(delay)
+                if delay > 0:
+                    _llm_sleep(delay)
+                    slept_so_far += delay
 
         if resp is None:
             return None

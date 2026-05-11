@@ -251,3 +251,29 @@ def test_llm_circuit_breaker_emits_close_on_success(monkeypatch) -> None:
     llm_service._llm_breaker_on_success()
 
     assert "close" in events
+
+
+def test_llm_retry_backoff_total_is_capped(monkeypatch) -> None:
+    client = _AlwaysHTTP503LLMClient()
+    sleeps: list[float] = []
+
+    monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_ENABLED", "false")
+    monkeypatch.setenv("AI_LLM_RETRY_ATTEMPTS", "5")
+    monkeypatch.setenv("AI_LLM_RETRY_BACKOFF_SECONDS", "0.2")
+    monkeypatch.setenv("AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS", "0.25")
+    monkeypatch.setattr(llm_service, "_get_llm_client", lambda: client)
+    monkeypatch.setattr(llm_service, "_llm_sleep", lambda seconds: sleeps.append(seconds))
+
+    out = llm_service._generate_with_ollama(
+        query_type="general",
+        transcript="hola",
+        ocr_text="",
+        urgency_level="low",
+        recommended_action="descanso",
+        context_summary="resumen",
+        citations=[],
+    )
+
+    assert out is None
+    assert client.calls == 5
+    assert sum(sleeps) <= 0.250001
