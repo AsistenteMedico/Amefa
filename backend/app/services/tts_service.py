@@ -14,6 +14,11 @@ import time
 
 import httpx
 
+try:
+    from observability.metrics import AI_RETRY_COUNTER as _AI_RETRY_COUNTER
+except Exception:  # pragma: no cover
+    _AI_RETRY_COUNTER = None  # type: ignore[assignment]
+
 
 _log = logging.getLogger(__name__)
 _tts_client: httpx.Client | None = None
@@ -130,6 +135,8 @@ def preload_tts_client() -> None:
                 attempts,
                 delay,
             )
+            if _AI_RETRY_COUNTER is not None:
+                _AI_RETRY_COUNTER.labels("tts", "retried").inc()
             _tts_sleep(delay)
         except httpx.RequestError as exc:
             if attempt >= attempts:
@@ -151,6 +158,8 @@ def preload_tts_client() -> None:
                 delay,
                 exc,
             )
+            if _AI_RETRY_COUNTER is not None:
+                _AI_RETRY_COUNTER.labels("tts", "retried").inc()
             _tts_sleep(delay)
         except Exception as exc:
             _log.warning("TTS preload unexpected error base_url=%s attempt=%s/%s error=%s", base_url, attempt, attempts, exc, exc_info=True)
@@ -210,6 +219,8 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
                         attempts,
                         exc,
                     )
+                    if _AI_RETRY_COUNTER is not None:
+                        _AI_RETRY_COUNTER.labels("tts", "exhausted").inc()
                     return b""
 
                 delay = _tts_backoff_seconds(attempt)
@@ -223,6 +234,8 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
                     attempts,
                     delay,
                 )
+                if _AI_RETRY_COUNTER is not None:
+                    _AI_RETRY_COUNTER.labels("tts", "retried").inc()
                 _tts_sleep(delay)
             except httpx.RequestError as exc:
                 if attempt >= attempts:
@@ -235,6 +248,8 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
                         attempts,
                         exc,
                     )
+                    if _AI_RETRY_COUNTER is not None:
+                        _AI_RETRY_COUNTER.labels("tts", "exhausted").inc()
                     return b""
 
                 delay = _tts_backoff_seconds(attempt)
@@ -248,6 +263,8 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
                     delay,
                     exc,
                 )
+                if _AI_RETRY_COUNTER is not None:
+                    _AI_RETRY_COUNTER.labels("tts", "retried").inc()
                 _tts_sleep(delay)
 
         if resp is None:

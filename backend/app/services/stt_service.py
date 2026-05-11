@@ -1,9 +1,16 @@
 import logging
 import os
 import struct
-from functools import lru_cache
+import time
 
 _log = logging.getLogger(__name__)
+
+# Cached model instance.  Using a plain module-level variable instead of
+# @lru_cache so a load failure (None) is *not* permanently cached — the next
+# call is free to retry.
+_whisper_model_instance = None
+_whisper_model_loaded: bool = False
+_whisper_model_lock = __import__("threading").Lock()
 
 
 def transcribe_audio(raw: bytes, transcript_hint: str | None = None) -> tuple[str, float]:
@@ -32,6 +39,14 @@ def preload_stt_model() -> None:
     if os.getenv("AI_STT_ENABLED", "false").lower() != "true":
         return
     _get_whisper_model()
+
+
+def close_stt_model() -> None:
+    """Release the cached Whisper model (for test isolation and graceful shutdown)."""
+    global _whisper_model_instance, _whisper_model_loaded
+    with _whisper_model_lock:
+        _whisper_model_instance = None
+        _whisper_model_loaded = False
 
 
 def _transcribe_with_whisper(raw: bytes) -> tuple[str, float]:
@@ -74,25 +89,79 @@ def _transcribe_with_whisper(raw: bytes) -> tuple[str, float]:
         return "", 0.0
 
 
-@lru_cache(maxsize=1)
-def _get_whisper_model():
+def _stt_retry_attempts() -> int:
     try:
-        from faster_whisper import WhisperModel
+        return max(1, int(os.getenv("AI_STT_RETRY_ATTEMPTS", "2")))
+    except (ValueError, TypeError):
+        return 2
 
-        model_size = os.getenv("AI_STT_MODEL_SIZE", "small")
-        device = os.getenv("AI_STT_DEVICE", "cpu")
-        compute_type = os.getenv("AI_STT_COMPUTE_TYPE", "int8")
-        model_dir = os.getenv("AI_MODEL_CACHE_DIR", "/srv/model_cache")
 
-        return WhisperModel(
-            model_size,
-            device=device,
-            compute_type=compute_type,
-            download_root=model_dir,
-        )
-    except Exception as exc:
-        _log.error("STT: no se pudo cargar el modelo Whisper '%s': %s", os.getenv("AI_STT_MODEL_SIZE", "small"), exc, exc_info=True)
-        return None
+def _stt_backoff_seconds(attempt: int) -> float:
+    try:
+        base = float(os.getenv("AI_STT_RETRY_BACKOFF_SECONDS", "1.0"))
+    except (ValueError, TypeError):
+        base = 1.0
+    return base * (2 ** max(0, attempt - 1))
+
+
+# Separate function so tests can monkeypatch without sleeping.
+def _stt_sleep(seconds: float) -> None:  # pragma: no cover
+    time.sleep(seconds)
+
+
+def _get_whisper_model():
+    """Return the cached Whisper model, loading it on first call.
+
+    Unlike @lru_cache, a load failure (returns None) is NOT cached so
+    the next invocation can retry — preventing a permanent dead cache.
+    """
+    global _whisper_model_instance, _whisper_model_loaded
+    with _whisper_model_lock:
+        if _whisper_model_loaded:
+            return _whisper_model_instance
+
+    model_size = os.getenv("AI_STT_MODEL_SIZE", "small")
+    attempts = _stt_retry_attempts()
+
+    for attempt in range(1, attempts + 1):
+        try:
+            from faster_whisper import WhisperModel
+
+            device = os.getenv("AI_STT_DEVICE", "cpu")
+            compute_type = os.getenv("AI_STT_COMPUTE_TYPE", "int8")
+            model_dir = os.getenv("AI_MODEL_CACHE_DIR", "/srv/model_cache")
+
+            instance = WhisperModel(
+                model_size,
+                device=device,
+                compute_type=compute_type,
+                download_root=model_dir,
+            )
+            with _whisper_model_lock:
+                _whisper_model_instance = instance
+                _whisper_model_loaded = True
+            return instance
+        except Exception as exc:
+            if attempt >= attempts:
+                _log.error(
+                    "STT: no se pudo cargar el modelo Whisper '%s' tras %s intentos: %s",
+                    model_size,
+                    attempts,
+                    exc,
+                    exc_info=True,
+                )
+                return None
+
+            delay = _stt_backoff_seconds(attempt)
+            _log.warning(
+                "STT: fallo al cargar modelo '%s' (intento %s/%s), reintento en %.1fs: %s",
+                model_size,
+                attempt,
+                attempts,
+                delay,
+                exc,
+            )
+            _stt_sleep(delay)
 
 
 def _energy_fallback(raw: bytes) -> tuple[str, float]:

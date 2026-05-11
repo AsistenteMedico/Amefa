@@ -16,6 +16,16 @@ REQUEST_LATENCY = Histogram(
     "HTTP request duration in seconds",
     ["method", "path"],
 )
+# Retry-level counters for AI services.
+# Labels:
+#   service  — "llm" | "tts"
+#   outcome  — "retried"   (a transient error was retried)
+#            | "exhausted" (all attempts failed)
+AI_RETRY_COUNTER = Counter(
+    "ai_service_retry_total",
+    "AI service retry attempts",
+    ["service", "outcome"],
+)
 logger = logging.getLogger("backend.http")
 
 

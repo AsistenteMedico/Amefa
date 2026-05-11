@@ -7,6 +7,11 @@ from typing import Any
 
 import httpx
 
+try:
+    from observability.metrics import AI_RETRY_COUNTER as _AI_RETRY_COUNTER
+except Exception:  # pragma: no cover — metrics may be unavailable in unit tests
+    _AI_RETRY_COUNTER = None  # type: ignore[assignment]
+
 _log = logging.getLogger(__name__)
 
 # Module-level client reused across requests to avoid connection-setup overhead.
@@ -183,6 +188,8 @@ def _generate_with_ollama(
                         attempts,
                         exc,
                     )
+                    if _AI_RETRY_COUNTER is not None:
+                        _AI_RETRY_COUNTER.labels("llm", "exhausted").inc()
                     return None
 
                 delay = _llm_backoff_seconds(attempt)
@@ -196,6 +203,8 @@ def _generate_with_ollama(
                     attempts,
                     delay,
                 )
+                if _AI_RETRY_COUNTER is not None:
+                    _AI_RETRY_COUNTER.labels("llm", "retried").inc()
                 _llm_sleep(delay)
             except httpx.RequestError as exc:
                 if attempt >= attempts:
@@ -208,6 +217,8 @@ def _generate_with_ollama(
                         attempts,
                         exc,
                     )
+                    if _AI_RETRY_COUNTER is not None:
+                        _AI_RETRY_COUNTER.labels("llm", "exhausted").inc()
                     return None
 
                 delay = _llm_backoff_seconds(attempt)
@@ -221,6 +232,8 @@ def _generate_with_ollama(
                     delay,
                     exc,
                 )
+                if _AI_RETRY_COUNTER is not None:
+                    _AI_RETRY_COUNTER.labels("llm", "retried").inc()
                 _llm_sleep(delay)
 
         if resp is None:
