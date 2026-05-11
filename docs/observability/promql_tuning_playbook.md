@@ -2,6 +2,12 @@
 
 Guia practica para calibrar budgets y politicas de degradacion en `/consult/audio` y `/consult/image`.
 
+## Grafana quick import
+
+- Dashboard JSON listo para importar: `docs/observability/grafana_consult_tuning_dashboard.json`
+- En Grafana: Dashboards > New > Import > Upload JSON file.
+- Selecciona tu datasource Prometheus y guarda.
+
 ## 1) Latencia por etapa (p50/p95/p99)
 
 Usa ventanas de 5 minutos para tuning en tiempo real.
