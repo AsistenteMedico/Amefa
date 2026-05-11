@@ -239,6 +239,9 @@ Recommended tuning checks:
 - Validate whether stage budgets are too aggressive with `ai_consult_budget_remaining_seconds` distributions.
 - Monitor breaker pressure with `ai_circuit_breaker_events_total{event="open"|"fast_fail"}`.
 
+Detailed PromQL queries and tuning workflow:
+- See `docs/observability/promql_tuning_playbook.md`
+
 #### Storage Persistence
 
 | Variable | Default | Description |

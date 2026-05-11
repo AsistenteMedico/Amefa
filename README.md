@@ -196,6 +196,7 @@ For details, see [android_client/README.md](android_client/README.md)
 
 - API spec: [docs/api_spec.yaml](docs/api_spec.yaml)
 - Architecture: [docs/arquitectura.md](docs/arquitectura.md)
+- Observability tuning (PromQL): [docs/observability/promql_tuning_playbook.md](docs/observability/promql_tuning_playbook.md)
 - ESP32 hardware notes: [docs/hardware/esquema_esp32.md](docs/hardware/esquema_esp32.md)
 
 ## Safety Notice
