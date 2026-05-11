@@ -1,0 +1,82 @@
+groups:
+  - name: amefa-consult-alerts-production
+    interval: 30s
+    rules:
+      - alert: AmefaConsultStageP95High
+        expr: histogram_quantile(0.95, sum by (le, stage, modality) (rate(ai_stage_duration_seconds_bucket[10m]))) > 6
+        for: 10m
+        labels:
+          severity: warning
+          env: production
+          team: backend
+        annotations:
+          summary: "[prod] Consult stage p95 high"
+          description: "p95 stage latency is {{ $value }}s for modality={{ $labels.modality }}, stage={{ $labels.stage }}."
+
+      - alert: AmefaConsultDegradedRatioHighAudio
+        expr: sum by (stage) (rate(ai_consult_degraded_total{modality="audio", reason="budget"}[10m])) / clamp_min(sum(rate(http_requests_total{path="/consult/audio", status="200"}[10m])), 0.001) > 0.08
+        for: 10m
+        labels:
+          severity: warning
+          env: production
+          modality: audio
+          team: backend
+        annotations:
+          summary: "[prod] Audio degraded ratio high"
+          description: "Audio degraded ratio is {{ $value }} for stage={{ $labels.stage }} (budget skips)."
+
+      - alert: AmefaConsultDegradedRatioHighImage
+        expr: sum by (stage) (rate(ai_consult_degraded_total{modality="image", reason="budget"}[10m])) / clamp_min(sum(rate(http_requests_total{path="/consult/image", status="200"}[10m])), 0.001) > 0.08
+        for: 10m
+        labels:
+          severity: warning
+          env: production
+          modality: image
+          team: backend
+        annotations:
+          summary: "[prod] Image degraded ratio high"
+          description: "Image degraded ratio is {{ $value }} for stage={{ $labels.stage }} (budget skips)."
+
+      - alert: AmefaConsultRemainingBudgetP95Low
+        expr: histogram_quantile(0.95, sum by (le, stage, modality) (rate(ai_consult_budget_remaining_seconds_bucket[10m]))) < 0.20
+        for: 15m
+        labels:
+          severity: warning
+          env: production
+          team: backend
+        annotations:
+          summary: "[prod] Remaining consult budget p95 low"
+          description: "Remaining budget p95 is {{ $value }}s before stage={{ $labels.stage }} for modality={{ $labels.modality }}."
+
+      - alert: AmefaCircuitBreakerOpenRateHigh
+        expr: sum by (service) (rate(ai_circuit_breaker_events_total{event="open"}[10m])) > 0.010
+        for: 5m
+        labels:
+          severity: critical
+          env: production
+          team: backend
+        annotations:
+          summary: "[prod] Circuit breaker open rate high"
+          description: "Service={{ $labels.service }} breaker open rate is {{ $value }}/s."
+
+      - alert: AmefaCircuitBreakerFastFailRateHigh
+        expr: sum by (service) (rate(ai_circuit_breaker_events_total{event="fast_fail"}[10m])) > 0.050
+        for: 5m
+        labels:
+          severity: warning
+          env: production
+          team: backend
+        annotations:
+          summary: "[prod] Circuit breaker fast-fail rate high"
+          description: "Service={{ $labels.service }} fast-fail rate is {{ $value }}/s."
+
+      - alert: AmefaOCRFallbackMissRateHigh
+        expr: (sum by (to_engine) (rate(ai_ocr_fallback_total{outcome="miss"}[15m])) / clamp_min(sum by (to_engine) (rate(ai_ocr_fallback_total{outcome="attempt"}[15m])), 0.001)) > 0.45 and on (to_engine) sum by (to_engine) (rate(ai_ocr_fallback_total{outcome="attempt"}[15m])) > 0.030
+        for: 15m
+        labels:
+          severity: warning
+          env: production
+          team: backend
+        annotations:
+          summary: "[prod] OCR fallback miss rate high"
+          description: "Fallback miss ratio is {{ $value }} for to_engine={{ $labels.to_engine }}."

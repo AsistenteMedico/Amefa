@@ -11,7 +11,13 @@ Guia practica para calibrar budgets y politicas de degradacion en `/consult/audi
 ## Prometheus alert rules quick setup
 
 - Reglas listas: `docs/observability/prometheus_alert_rules.yml`
+- Perfil staging: `docs/observability/prometheus_alert_rules.staging.yml`
+- Perfil production: `docs/observability/prometheus_alert_rules.production.yml`
 - Incluye alertas para: p95 stage latency, degraded ratio, budget remaining bajo, breaker open/fast-fail y miss rate de OCR fallback.
+
+Seleccion recomendada:
+- Staging: mas tolerante para evitar ruido durante pruebas.
+- Production: mas estricto para detectar degradacion antes.
 
 Ejemplo de inclusion en `prometheus.yml`:
 
@@ -24,10 +30,13 @@ Ejemplo Docker mount:
 
 ```yaml
 volumes:
-  - ./docs/observability/prometheus_alert_rules.yml:/etc/prometheus/alert_rules/amefa_observability.yml:ro
+  - ./docs/observability/prometheus_alert_rules.production.yml:/etc/prometheus/alert_rules/amefa_observability.yml:ro
 ```
 
 Nota: los thresholds son iniciales para staging y deben calibrarse con carga real.
+
+Compatibilidad:
+- `docs/observability/prometheus_alert_rules.yml` se mantiene como starter baseline.
 
 ## 1) Latencia por etapa (p50/p95/p99)
 

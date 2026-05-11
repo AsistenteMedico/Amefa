@@ -243,6 +243,8 @@ Detailed PromQL queries and tuning workflow:
 - See `docs/observability/promql_tuning_playbook.md`
 - Prebuilt Grafana dashboard JSON: `docs/observability/grafana_consult_tuning_dashboard.json`
 - Prometheus alert rules starter file: `docs/observability/prometheus_alert_rules.yml`
+- Prometheus alert rules (staging): `docs/observability/prometheus_alert_rules.staging.yml`
+- Prometheus alert rules (production): `docs/observability/prometheus_alert_rules.production.yml`
 
 #### Storage Persistence
 
