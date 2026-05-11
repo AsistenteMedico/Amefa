@@ -2,6 +2,17 @@
 
 Complete step-by-step instructions for getting started with the project.
 
+**Table of Contents**
+1. [Prerequisites](#prerequisites)
+2. [One-Time Setup](#step-2-one-time-setup)
+3. [Configuration (Environment Variables)](#configuration-environment-variables)
+4. [Start Backend](#step-3-start-backend)
+5. [OCR Engine Selection](#ocr-engine-selection)
+6. [Android Build](#building-android-app-optional)
+7. [Troubleshooting](#troubleshooting)
+
+---
+
 ## Prerequisites
 
 Before you begin, make sure you have:
@@ -36,6 +47,247 @@ docker compose version
 
 # Check Git
 git --version
+```
+
+---
+
+## Configuration (Environment Variables)
+
+All configuration is now **centralized and validated** at startup via `backend/app/config.py`.
+
+### Quick Start
+```bash
+# Copy example configuration (one-time)
+cp .env.example .env
+
+# Edit for your environment
+# Windows: Open in Notepad
+notepad .env
+
+# Linux/macOS: Use editor
+nano .env
+```
+
+### Complete Variable Reference
+
+#### Core Application
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `APP_ENV` | `production` | Environment: `development`, `staging`, or `production` |
+| `LOG_LEVEL` | `INFO` | Logging level: `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
+
+#### Security (JWT Authentication)
+
+| Variable | Default | Required | Description |
+|----------|---------|----------|-------------|
+| `JWT_SECRET` | ❌ | **YES** | Secret key for JWT signing (>32 chars recommended) |
+| `JWT_PREVIOUS_SECRET` | ❌ | **YES** | Previous secret for token rotation (different from JWT_SECRET) |
+| `JWT_EXPIRES_SECONDS` | `900` | no | Token expiration time (15 minutes) |
+
+**⚠️ IMPORTANT**: Before running production, set unique secrets:
+```bash
+# Generate random secrets
+# Windows PowerShell
+[Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes([guid]::NewGuid()))
+
+# Linux/macOS
+openssl rand -base64 32
+```
+
+#### CORS (Cross-Origin Requests)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CORS_ALLOWED_ORIGINS` | `https://localhost` | Comma-separated list of allowed origins (Android app URL) |
+
+Example for multiple origins:
+```env
+CORS_ALLOWED_ORIGINS=https://localhost,https://192.168.1.100,https://app.healthcare.com
+```
+
+#### Rate Limiting
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `RATE_LIMIT_PER_MINUTE` | `60` | Max requests per IP per minute |
+
+#### Speech-to-Text (STT) — Whisper
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AI_STT_ENABLED` | `false` | Enable/disable STT (requires faster-whisper model download) |
+| `AI_STT_MODEL_SIZE` | `small` | Model size: `tiny`, `base`, `small` ⭐, `medium`, `large` |
+| `AI_STT_DEVICE` | `cpu` | Device: `cpu`, `cuda` (NVIDIA GPU), `mps` (Apple Silicon) |
+| `AI_STT_COMPUTE_TYPE` | `int8` | Quantization: `int8`, `int8_float32`, `int8_bfloat16`, `float32` |
+| `AI_STT_LANGUAGE` | `es` | Language code (ISO 639-1) |
+| `AI_STT_BEAM_SIZE` | `3` | Beam search width (1-20; higher = more accurate but slower) |
+
+**Recommendations:**
+- `AI_STT_DEVICE=cpu` for development
+- `AI_STT_DEVICE=cuda` for NVIDIA GPU (10x faster)
+- `AI_STT_MODEL_SIZE=tiny` for low-resource (ESP32, mobile)
+- `AI_STT_MODEL_SIZE=small` for balanced accuracy/speed
+
+#### Optical Character Recognition (OCR)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AI_OCR_ENABLED` | `false` | Enable/disable OCR |
+| **`AI_OCR_ENGINE`** | **`easyocr`** | Primary OCR engine: see [OCR Engine Selection](#ocr-engine-selection) |
+| `AI_OCR_LANGUAGE` | `es` | Language code (unused if using easyocr, see AI_OCR_EASYOCR_LANGS) |
+| `AI_OCR_EASYOCR_LANGS` | `es,en` | Languages for EasyOCR (comma-separated) |
+| `AI_OCR_TESSERACT_LANG` | `spa+eng` | Language pack for Tesseract (e.g., `eng`, `spa+eng`) |
+| `AI_OCR_EASYOCR_GPU` | `false` | Enable GPU acceleration for EasyOCR |
+
+#### Retrieval-Augmented Generation (RAG)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AI_RAG_ENABLED` | `true` | Enable/disable RAG semantic search |
+| `AI_EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | HuggingFace embedding model |
+| `AI_RAG_TOP_K` | `3` | Number of documents to retrieve (1-10) |
+
+#### Large Language Model (LLM) — Ollama
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AI_LLM_ENABLED` | `false` | Enable/disable LLM (requires Ollama running) |
+| `AI_LLM_OLLAMA_URL` | `http://ollama:11434` | Ollama API URL (e.g., `http://localhost:11434` in dev) |
+| `AI_LLM_MODEL` | `llama3.1:8b-instruct` | Model name in Ollama (run `ollama list` to see available) |
+| `AI_LLM_TIMEOUT_SECONDS` | `20` | Timeout for LLM response (5-120 seconds) |
+
+**Setup Ollama** (if using LLM):
+```bash
+# macOS
+brew install ollama
+
+# Linux: Download from https://ollama.ai/download
+# Windows: Download from https://ollama.ai/download
+
+# Start Ollama service
+ollama serve
+
+# In another terminal, pull model
+ollama pull llama3.1:8b-instruct
+```
+
+#### Text-to-Speech (TTS) — Kokoro
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AI_TTS_ENABLED` | `false` | Enable/disable TTS |
+| `AI_TTS_URL` | `http://tts:8880` | Kokoro-FastAPI URL |
+| `AI_TTS_VOICE` | `af_sarah` | Voice: `af_sarah` 🇿🇦, `bm_george` 🇬🇧, `af_bella` 🇿🇦, etc. |
+| `AI_TTS_TIMEOUT_SECONDS` | `30` | Timeout for TTS (5-120 seconds) |
+
+#### Storage Persistence
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `STORAGE_PERSIST` | `false` | Persist consultation results to disk |
+| `STORAGE_DIR` | `/tmp/healthcare_storage` | Directory for persistent storage |
+
+**For Production**:
+```env
+STORAGE_PERSIST=true
+STORAGE_DIR=/srv/storage
+```
+
+Docker will mount a volume to this path.
+
+#### Model Preloading
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AI_PRELOAD_MODELS` | `false` | Preload AI models at startup (faster requests, slower boot) |
+
+---
+
+## Example .env Configurations
+
+### Development (Minimal, Fallback Mode)
+```env
+APP_ENV=development
+LOG_LEVEL=DEBUG
+JWT_SECRET=dev_secret_for_testing_only_32_chars!!!
+JWT_PREVIOUS_SECRET=dev_prev_secret_for_testing_only__!!
+CORS_ALLOWED_ORIGINS=http://localhost:3000,http://192.168.1.100:5555
+
+# All AI disabled (use fallbacks)
+AI_STT_ENABLED=false
+AI_OCR_ENABLED=false
+AI_RAG_ENABLED=true
+AI_LLM_ENABLED=false
+AI_TTS_ENABLED=false
+
+# Storage: in-memory
+STORAGE_PERSIST=false
+```
+
+### Development (Full Features)
+```env
+APP_ENV=development
+LOG_LEVEL=DEBUG
+JWT_SECRET=dev_secret_for_testing_only_32_chars!!!
+JWT_PREVIOUS_SECRET=dev_prev_secret_for_testing_only__!!
+
+# All AI enabled
+AI_STT_ENABLED=true
+AI_STT_MODEL_SIZE=tiny
+AI_STT_DEVICE=cpu
+AI_OCR_ENABLED=true
+AI_OCR_ENGINE=easyocr
+AI_RAG_ENABLED=true
+AI_LLM_ENABLED=true
+AI_LLM_OLLAMA_URL=http://localhost:11434
+AI_TTS_ENABLED=true
+AI_TTS_URL=http://localhost:8880
+
+# Storage: persistent
+STORAGE_PERSIST=true
+STORAGE_DIR=./storage
+```
+
+### Production
+```env
+APP_ENV=production
+LOG_LEVEL=INFO
+JWT_SECRET=${VAULT_SECRET_1}  # From CI/CD secret
+JWT_PREVIOUS_SECRET=${VAULT_SECRET_2}
+CORS_ALLOWED_ORIGINS=https://app.healthcare.com
+
+AI_STT_ENABLED=true
+AI_STT_MODEL_SIZE=small
+AI_STT_DEVICE=cuda
+AI_OCR_ENABLED=true
+AI_OCR_ENGINE=easyocr
+AI_OCR_EASYOCR_GPU=true
+AI_RAG_ENABLED=true
+AI_LLM_ENABLED=true
+AI_LLM_OLLAMA_URL=http://ollama:11434
+AI_TTS_ENABLED=true
+AI_TTS_URL=http://tts:8880
+
+STORAGE_PERSIST=true
+STORAGE_DIR=/srv/storage
+AI_PRELOAD_MODELS=true
+RATE_LIMIT_PER_MINUTE=100
+```
+
+### Validation at Startup
+
+The backend validates `.env` on startup. Common errors:
+
+```
+ValueError: JWT_SECRET is not set or uses default placeholder
+→ Set JWT_SECRET to a random string (>32 chars)
+
+ValueError: Invalid value 'wrong_engine'. Allowed: ['easyocr', 'tesseract', 'paddle']
+→ Fix AI_OCR_ENGINE value (must be exact)
+
+ValueError: Value 200 out of range [5, 120]
+→ Set AI_LLM_TIMEOUT_SECONDS between 5-120
 ```
 
 ---
@@ -95,6 +347,92 @@ Step 3/3: Starting backend with command: up
 [run_backend] Starting stack...
 [run_backend] Backend healthy after 25s
 [run_backend] Stack running. Access: https://localhost
+```
+
+---
+
+## OCR Engine Selection
+
+Backend includes **3 OCR engines** with runtime selection via `AI_OCR_ENGINE`.
+
+### Engine Comparison
+
+| Engine | Accuracy | Speed | Resource | GPU | Languages |
+|--------|----------|-------|----------|-----|-----------|
+| **EasyOCR** ⭐ | ⭐⭐⭐⭐⭐ | 🔴 30-60s | 🔴 500MB+ | ✅ | 80+ |
+| **Tesseract** | ⭐⭐⭐ | ✅ 1-5s | ✅ 50MB | ❌ | 100+ |
+| **PaddleOCR** | ⭐⭐⭐⭐ | ✅ 2-10s | ✅ 100MB | ✅ | CN/JP/EN |
+
+### Recommended Choices
+
+**For medical images (skin, documents):**
+```env
+AI_OCR_ENGINE=easyocr          # Most accurate
+AI_OCR_EASYOCR_LANGS=es,en,zh  # Spanish, English, Chinese
+AI_OCR_EASYOCR_GPU=true        # Use GPU if available (10x faster)
+```
+
+**For low-resource environments (ESP32, embedded):**
+```env
+AI_OCR_ENGINE=tesseract        # Lightweight
+AI_OCR_TESSERACT_LANG=spa+eng  # Spanish + English
+```
+
+**For Chinese/Japanese documents:**
+```env
+AI_OCR_ENGINE=paddle           # Optimized for East Asian languages
+```
+
+### Installation Notes
+
+#### EasyOCR (Default)
+```bash
+# Automatically installed via requirements.txt
+# First run downloads models (~200MB per language)
+# On restart, uses cached models
+
+# Languages: es, en, ch_sim, ch_tra, ko, ja, ...
+# Full list: https://github.com/JaidedAI/EasyOCR#supported-languages
+```
+
+#### Tesseract
+```bash
+# Windows: Auto-installed if tesseract-ocr system package available
+# Linux: sudo apt-get install tesseract-ocr tesseract-ocr-spa
+# macOS: brew install tesseract
+
+# Verify installation
+tesseract --version
+
+# Language packs: spa (Spanish), eng (English), fra (French), ...
+# Format: AI_OCR_TESSERACT_LANG=spa+eng (combined with +)
+```
+
+#### PaddleOCR
+```bash
+# Automatically installed via requirements.txt
+# First run downloads models (~50MB)
+# Optimized for: Chinese Simplified, Chinese Traditional, Japanese, English
+
+# Supports AI_OCR_EASYOCR_GPU=true for acceleration
+```
+
+### Fallback Chain
+
+If primary engine fails, backend automatically tries next engine:
+```
+AI_OCR_ENGINE=easyocr
+  ↓ (if fails)
+tesseract
+  ↓ (if fails)
+paddle
+  ↓ (if all fail)
+Return empty text + confidence 0.10
+```
+
+⚠️ **Note**: Fallback is silent (no error log visible to client). Monitor backend logs to debug:
+```bash
+docker compose logs -f backend | grep ocr
 ```
 
 ---
@@ -228,22 +566,7 @@ The Android app is also built and unit-tested in both workflows with:
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-### OCR engine selection (backend)
-
-Backend OCR now supports real engines with runtime selection:
-
-- AI_OCR_ENGINE=easyocr (recommended default)
-- AI_OCR_ENGINE=tesseract
-- AI_OCR_ENGINE=paddle
-
-Optional variables:
-
-- AI_OCR_EASYOCR_LANGS=es,en
-- AI_OCR_TESSERACT_LANG=spa+eng
-
-In Docker production image, Tesseract binaries are installed automatically.
-
-### Persistent storage in production
+---
 
 Production compose now enforces:
 

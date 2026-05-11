@@ -5,6 +5,7 @@ from backend.app.services.guardrails_service import assess_urgency
 from backend.app.services.input_validation import (
     decode_and_validate_image_base64,
     decode_audio_pcm_base64,
+    validate_timestamp,
 )
 from backend.app.services.llm_service import generate_structured_clinical_response
 from backend.app.services.ocr_service import extract_text_from_image
@@ -19,6 +20,9 @@ _MEDICAL_DISCLAIMER = (
 
 
 def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
+    # Validate timestamp before processing
+    validate_timestamp(payload.timestamp, label="consult_audio.timestamp")
+    
     raw_audio = decode_audio_pcm_base64(payload.audio_base64)
     transcript, stt_conf = transcribe_audio(raw_audio, payload.transcript_hint)
 
@@ -59,6 +63,9 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
 
 
 def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
+    # Validate timestamp before processing
+    validate_timestamp(payload.timestamp, label="consult_image.timestamp")
+    
     raw_image, _, _ = decode_and_validate_image_base64(payload.image_base64)
     ocr_text, ocr_conf = extract_text_from_image(raw_image, payload.ocr_hint)
 

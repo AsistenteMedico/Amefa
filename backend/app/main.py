@@ -8,6 +8,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from backend.app.config import get_config
 from backend.app.models.schemas import TokenRequest, TokenResponse
 from backend.app.routers import audio, consult, health, image
 from backend.logging.json_logger import configure_logging
@@ -26,7 +27,8 @@ from backend.security.rate_limit import build_limiter
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # ── startup ───────────────────────────────────────────────────────────────
-    if os.getenv("AI_PRELOAD_MODELS", "false").lower() == "true":
+    cfg = get_config()
+    if cfg.ai_preload_models:
         preload_stt_model()
         preload_ocr_model()
         preload_rag_index()
@@ -40,12 +42,14 @@ configure_logging()
 app = FastAPI(title="Healthcare Device Backend", version="1.0.0", lifespan=lifespan)
 configure_tracing(app)
 
-limiter = build_limiter()
+# Load configuration and build limiter
+cfg = get_config()
+limiter = build_limiter(max_requests_per_minute=cfg.rate_limit_per_minute)
 app.state.limiter = limiter
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=get_allowed_origins(),
+    allow_origins=cfg.cors_allowed_origins,
     allow_credentials=True,
     allow_methods=["POST", "GET"],
     allow_headers=["Authorization", "Content-Type"],
@@ -91,4 +95,4 @@ app.include_router(secured_router)
 
 @app.get("/")
 def root() -> dict[str, str]:
-    return {"service": "healthcare-device-backend", "env": os.getenv("APP_ENV", "prod")}
+    return {"service": "healthcare-device-backend", "env": cfg.app_env}
