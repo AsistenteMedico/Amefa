@@ -42,20 +42,42 @@ def preload_ocr_model() -> None:
 def _extract_with_configured_engine(raw: bytes) -> tuple[str, float]:
     engine = os.getenv("AI_OCR_ENGINE", "easyocr").strip().lower()
     if engine == "tesseract":
-        return _extract_with_tesseract(raw)
+        text, conf = _extract_with_tesseract(raw)
+        if not text:
+            _log.warning("OCR: engine configured='tesseract' sin texto extraido (conf=%.2f)", conf)
+        return text, conf
     if engine == "paddle":
-        return _extract_with_paddle(raw)
+        text, conf = _extract_with_paddle(raw)
+        if not text:
+            _log.warning("OCR: engine configured='paddle' sin texto extraido (conf=%.2f)", conf)
+        return text, conf
 
     # Default and recommended path.
     text, conf = _extract_with_easyocr(raw)
     if text:
         return text, conf
 
+    _log.warning(
+        "OCR: engine configured='easyocr' no extrajo texto (conf=%.2f). Iniciando fallback chain",
+        conf,
+    )
+
     # Fallback chain for resilience.
     text, conf = _extract_with_tesseract(raw)
     if text:
+        _log.info("OCR: fallback exitoso con tesseract (conf=%.2f)", conf)
         return text, conf
-    return _extract_with_paddle(raw)
+
+    _log.warning("OCR: fallback tesseract sin texto (conf=%.2f). Probando paddle", conf)
+    text, conf = _extract_with_paddle(raw)
+    if text:
+        _log.info("OCR: fallback exitoso con paddle (conf=%.2f)", conf)
+        return text, conf
+
+    _log.error(
+        "OCR: todos los engines fallaron (easyocr->tesseract->paddle). Retornando fallback vacio"
+    )
+    return text, conf
 
 
 def _extract_with_easyocr(raw: bytes) -> tuple[str, float]:

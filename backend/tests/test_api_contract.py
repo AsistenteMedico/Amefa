@@ -12,6 +12,7 @@ Comprueba:
 
 import base64
 import io
+import time
 
 import pytest
 from PIL import Image
@@ -151,6 +152,14 @@ def test_consult_audio_rejects_iso_timestamp(client, auth_headers) -> None:
     assert response.status_code == 422
 
 
+def test_consult_audio_rejects_future_timestamp(client, auth_headers) -> None:
+    """Backend must reject Unix timestamps in the future (often ms/seconds mismatch)."""
+    payload = _audio_payload(timestamp=int(time.time()) + 3600)
+    response = client.post("/consult/audio", json=payload, headers=auth_headers)
+    assert response.status_code == 422
+    assert "futuro" in response.json()["detail"].lower()
+
+
 def test_consult_audio_rejects_invalid_query_type(client, auth_headers) -> None:
     """'audio' is not a valid query_type; allowed: symptoms|medication|general."""
     payload = _audio_payload(query_type="audio")
@@ -180,6 +189,14 @@ def test_consult_image_rejects_invalid_query_type(client, auth_headers) -> None:
     payload = _image_payload(query_type="image")
     response = client.post("/consult/image", json=payload, headers=auth_headers)
     assert response.status_code == 422
+
+
+def test_consult_image_rejects_future_timestamp(client, auth_headers) -> None:
+    """Backend must reject Unix timestamps in the future for image consultation too."""
+    payload = _image_payload(timestamp=int(time.time()) + 3600)
+    response = client.post("/consult/image", json=payload, headers=auth_headers)
+    assert response.status_code == 422
+    assert "futuro" in response.json()["detail"].lower()
 
 
 def test_consult_image_accepts_optional_question(client, auth_headers) -> None:
