@@ -139,6 +139,9 @@ CORS_ALLOWED_ORIGINS=https://localhost,https://192.168.1.100,https://app.healthc
 | `AI_OCR_EASYOCR_LANGS` | `es,en` | Languages for EasyOCR (comma-separated) |
 | `AI_OCR_TESSERACT_LANG` | `spa+eng` | Language pack for Tesseract (e.g., `eng`, `spa+eng`) |
 | `AI_OCR_EASYOCR_GPU` | `false` | Enable GPU acceleration for EasyOCR |
+| `AI_OCR_FALLBACK_MODE` | `on_low_confidence` | Fallback policy: `always`, `on_error`, `on_low_confidence`, `never` |
+| `AI_OCR_MIN_CONFIDENCE_FOR_ACCEPT` | `0.45` | For `on_low_confidence`: accept EasyOCR result when confidence >= threshold |
+| `AI_OCR_MAX_ENGINES_PER_REQUEST` | `2` | OCR budget (1-3 engines including primary engine) |
 
 #### Retrieval-Augmented Generation (RAG)
 

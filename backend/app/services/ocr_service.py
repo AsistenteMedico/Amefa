@@ -7,6 +7,7 @@ from PIL import Image
 
 _log = logging.getLogger(__name__)
 _NO_TEXT_CONFIDENCE = 0.10
+_OCR_FALLBACK_MODES = {"always", "on_error", "on_low_confidence", "never"}
 
 
 def extract_text_from_image(raw: bytes, ocr_hint: str | None = None) -> tuple[str, float]:
@@ -40,6 +41,43 @@ def preload_ocr_model() -> None:
     _get_easyocr_reader()
 
 
+def _ocr_fallback_mode() -> str:
+    mode = os.getenv("AI_OCR_FALLBACK_MODE", "on_low_confidence").strip().lower()
+    if mode not in _OCR_FALLBACK_MODES:
+        return "on_low_confidence"
+    return mode
+
+
+def _ocr_min_confidence_for_accept() -> float:
+    try:
+        value = float(os.getenv("AI_OCR_MIN_CONFIDENCE_FOR_ACCEPT", "0.45"))
+    except (ValueError, TypeError):
+        value = 0.45
+    return max(0.0, min(value, 0.99))
+
+
+def _ocr_max_engines_per_request() -> int:
+    try:
+        value = int(os.getenv("AI_OCR_MAX_ENGINES_PER_REQUEST", "2"))
+    except (ValueError, TypeError):
+        value = 2
+    return max(1, min(value, 3))
+
+
+def _ocr_should_trigger_fallback(*, text: str, confidence: float, mode: str) -> bool:
+    if mode == "never":
+        return False
+    if mode == "always":
+        return not bool(text)
+    if mode == "on_error":
+        return not bool(text) and confidence <= 0.0
+    if mode == "on_low_confidence":
+        if not text:
+            return True
+        return confidence < _ocr_min_confidence_for_accept()
+    return False
+
+
 def _extract_with_configured_engine(raw: bytes) -> tuple[str, float]:
     engine = os.getenv("AI_OCR_ENGINE", "easyocr").strip().lower()
     if engine == "tesseract":
@@ -54,31 +92,43 @@ def _extract_with_configured_engine(raw: bytes) -> tuple[str, float]:
         return text, conf
 
     # Default and recommended path.
-    text, conf = _extract_with_easyocr(raw)
-    if text:
-        return text, conf
+    primary_text, primary_conf = _extract_with_easyocr(raw)
+    mode = _ocr_fallback_mode()
+
+    if mode == "on_low_confidence" and primary_text and primary_conf >= _ocr_min_confidence_for_accept():
+        return primary_text, primary_conf
+    if mode in {"always", "on_error", "never"} and primary_text:
+        return primary_text, primary_conf
+
+    if not _ocr_should_trigger_fallback(text=primary_text, confidence=primary_conf, mode=mode):
+        return primary_text, primary_conf
+
+    budget = _ocr_max_engines_per_request()
+    fallback_engines = [("tesseract", _extract_with_tesseract), ("paddle", _extract_with_paddle)]
+    attempts_allowed = max(0, budget - 1)
 
     _log.warning(
-        "OCR: engine configured='easyocr' no extrajo texto (conf=%.2f). Iniciando fallback chain",
-        conf,
+        "OCR: easyocr resultado insuficiente (text=%s conf=%.2f mode=%s). Iniciando fallback chain con max_engines=%s",
+        bool(primary_text),
+        primary_conf,
+        mode,
+        budget,
     )
 
-    # Fallback chain for resilience.
-    text, conf = _extract_with_tesseract(raw)
-    if text:
-        _log.info("OCR: fallback exitoso con tesseract (conf=%.2f)", conf)
-        return text, conf
+    last_text, last_conf = primary_text, primary_conf
+    for name, extractor in fallback_engines[:attempts_allowed]:
+        text, conf = extractor(raw)
+        last_text, last_conf = text, conf
+        if text:
+            _log.info("OCR: fallback exitoso con %s (conf=%.2f)", name, conf)
+            return text, conf
+        _log.warning("OCR: fallback %s sin texto (conf=%.2f)", name, conf)
 
-    _log.warning("OCR: fallback tesseract sin texto (conf=%.2f). Probando paddle", conf)
-    text, conf = _extract_with_paddle(raw)
-    if text:
-        _log.info("OCR: fallback exitoso con paddle (conf=%.2f)", conf)
-        return text, conf
+    if attempts_allowed == 0:
+        _log.info("OCR: fallback omitido por presupuesto de engines (max=%s)", budget)
 
-    _log.error(
-        "OCR: todos los engines fallaron (easyocr->tesseract->paddle). Retornando fallback vacio"
-    )
-    return text, conf
+    _log.error("OCR: sin texto tras fallback configurado. Retornando mejor resultado disponible")
+    return last_text, last_conf
 
 
 def _extract_with_easyocr(raw: bytes) -> tuple[str, float]:
