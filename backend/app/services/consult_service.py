@@ -1,4 +1,7 @@
 import uuid
+import logging
+import os
+import time
 
 from backend.app.models.schemas import ConsultAudioPayload, ConsultImagePayload, ConsultResult
 from backend.app.services.guardrails_service import assess_urgency
@@ -19,31 +22,143 @@ _MEDICAL_DISCLAIMER = (
     "Esta respuesta es orientativa y no sustituye una evaluacion medica profesional. "
     "Ante signos de alarma, acude a urgencias."
 )
+_log = logging.getLogger(__name__)
+
+
+def _env_float(name: str, default: float, min_value: float = 0.0, max_value: float = 300.0) -> float:
+    try:
+        value = float(os.getenv(name, str(default)))
+    except (ValueError, TypeError):
+        value = default
+    return max(min_value, min(max_value, value))
+
+
+def _consult_total_budget_seconds() -> float:
+    return _env_float("AI_CONSULT_TOTAL_BUDGET_SECONDS", 20.0, 0.1, 300.0)
+
+
+def _consult_budget_stage_stt_seconds() -> float:
+    return _env_float("AI_CONSULT_STAGE_STT_BUDGET_SECONDS", 6.0, 0.0, 300.0)
+
+
+def _consult_budget_stage_ocr_seconds() -> float:
+    return _env_float("AI_CONSULT_STAGE_OCR_BUDGET_SECONDS", 5.0, 0.0, 300.0)
+
+
+def _consult_budget_stage_rag_seconds() -> float:
+    return _env_float("AI_CONSULT_STAGE_RAG_BUDGET_SECONDS", 2.0, 0.0, 300.0)
+
+
+def _consult_budget_stage_llm_seconds() -> float:
+    return _env_float("AI_CONSULT_STAGE_LLM_BUDGET_SECONDS", 7.0, 0.0, 300.0)
+
+
+class _ConsultBudget:
+    def __init__(self, total_seconds: float):
+        self.total_seconds = total_seconds
+        self.started_at = time.perf_counter()
+
+    def elapsed(self) -> float:
+        return time.perf_counter() - self.started_at
+
+    def remaining(self) -> float:
+        return max(0.0, self.total_seconds - self.elapsed())
+
+
+def _should_skip_stage(budget: _ConsultBudget, stage_name: str, required_seconds: float) -> bool:
+    remaining = budget.remaining()
+    if remaining <= 0:
+        _log.warning("Consult budget exhausted; skipping stage=%s", stage_name)
+        return True
+    if required_seconds > 0 and remaining < required_seconds:
+        _log.warning(
+            "Consult budget low; skipping stage=%s remaining=%.3fs required=%.3fs",
+            stage_name,
+            remaining,
+            required_seconds,
+        )
+        return True
+    return False
+
+
+def _budget_degraded_summary(query_type: str) -> str:
+    return (
+        f"Analisis orientativo ({query_type}) con informacion parcial por limite de tiempo de consulta"
+    )
+
+
+def _structured_budget_fallback(
+    *,
+    query_type: str,
+    transcript: str,
+    ocr_text: str,
+    urgency_level: str,
+    recommended_action: str,
+    context_summary: str,
+    citations: list[str],
+) -> dict[str, object]:
+    next_steps = [recommended_action]
+    if citations:
+        next_steps.append("Verificar informacion en fuentes clinicas citadas.")
+    return {
+        "patient_friendly_answer": (
+            f"Orientacion ({query_type}): {context_summary}. "
+            f"Nivel de urgencia: {urgency_level}. {recommended_action}"
+        ),
+        "clinical_summary": context_summary,
+        "red_flags": [],
+        "next_steps": next_steps,
+        "confidence": "0.65",
+    }
 
 
 def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
+    budget = _ConsultBudget(_consult_total_budget_seconds())
+
     # Validate timestamp before processing
     validate_timestamp(payload.timestamp, label="consult_audio.timestamp")
     
     raw_audio = decode_audio_pcm_base64(payload.audio_base64)
     validate_audio_max_bytes(raw_audio, label="consult_audio")
-    transcript, stt_conf = transcribe_audio(raw_audio, payload.transcript_hint)
+
+    if _should_skip_stage(budget, "stt", _consult_budget_stage_stt_seconds()):
+        transcript = (payload.transcript_hint or "").strip()
+        stt_conf = 0.20
+    else:
+        transcript, stt_conf = transcribe_audio(raw_audio, payload.transcript_hint)
 
     urgency, action = assess_urgency(transcript)
-    rag = retrieve_context(payload.query_type, transcript, top_k=3)
-    rag_chunks = rag.get("chunks", [])
-    citations = rag.get("citations", [])
-    summary = summarize_context(payload.query_type, transcript, "", rag_chunks)
 
-    structured = generate_structured_clinical_response(
-        query_type=payload.query_type,
-        transcript=transcript,
-        ocr_text="",
-        urgency_level=urgency,
-        recommended_action=action,
-        context_summary=summary,
-        citations=citations,
-    )
+    if _should_skip_stage(budget, "rag", _consult_budget_stage_rag_seconds()):
+        rag_chunks = []
+        citations = []
+        summary = _budget_degraded_summary(payload.query_type)
+    else:
+        rag = retrieve_context(payload.query_type, transcript, top_k=3)
+        rag_chunks = rag.get("chunks", [])
+        citations = rag.get("citations", [])
+        summary = summarize_context(payload.query_type, transcript, "", rag_chunks)
+
+    if _should_skip_stage(budget, "llm", _consult_budget_stage_llm_seconds()):
+        structured = _structured_budget_fallback(
+            query_type=payload.query_type,
+            transcript=transcript,
+            ocr_text="",
+            urgency_level=urgency,
+            recommended_action=action,
+            context_summary=summary,
+            citations=citations,
+        )
+    else:
+        structured = generate_structured_clinical_response(
+            query_type=payload.query_type,
+            transcript=transcript,
+            ocr_text="",
+            urgency_level=urgency,
+            recommended_action=action,
+            context_summary=summary,
+            citations=citations,
+        )
 
     response_text = str(structured.get("patient_friendly_answer", "")).strip() or (
         f"{summary}. Recomendacion: {action}"
@@ -66,29 +181,52 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
 
 
 def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
+    budget = _ConsultBudget(_consult_total_budget_seconds())
+
     # Validate timestamp before processing
     validate_timestamp(payload.timestamp, label="consult_image.timestamp")
     
     raw_image, _, _ = decode_and_validate_image_base64(payload.image_base64)
     ocr_input = preprocess_image_for_ocr(raw_image)
-    ocr_text, ocr_conf = extract_text_from_image(ocr_input, payload.ocr_hint)
+
+    if _should_skip_stage(budget, "ocr", _consult_budget_stage_ocr_seconds()):
+        ocr_text = (payload.ocr_hint or "").strip()
+        ocr_conf = 0.20 if ocr_text else 0.10
+    else:
+        ocr_text, ocr_conf = extract_text_from_image(ocr_input, payload.ocr_hint)
 
     text_for_assessment = " ".join(part for part in [payload.question or "", ocr_text] if part)
     urgency, action = assess_urgency(text_for_assessment)
-    rag = retrieve_context(payload.query_type, text_for_assessment, top_k=3)
-    rag_chunks = rag.get("chunks", [])
-    citations = rag.get("citations", [])
-    summary = summarize_context(payload.query_type, payload.question or "", ocr_text, rag_chunks)
+    if _should_skip_stage(budget, "rag", _consult_budget_stage_rag_seconds()):
+        rag_chunks = []
+        citations = []
+        summary = _budget_degraded_summary(payload.query_type)
+    else:
+        rag = retrieve_context(payload.query_type, text_for_assessment, top_k=3)
+        rag_chunks = rag.get("chunks", [])
+        citations = rag.get("citations", [])
+        summary = summarize_context(payload.query_type, payload.question or "", ocr_text, rag_chunks)
 
-    structured = generate_structured_clinical_response(
-        query_type=payload.query_type,
-        transcript=payload.question or "",
-        ocr_text=ocr_text,
-        urgency_level=urgency,
-        recommended_action=action,
-        context_summary=summary,
-        citations=citations,
-    )
+    if _should_skip_stage(budget, "llm", _consult_budget_stage_llm_seconds()):
+        structured = _structured_budget_fallback(
+            query_type=payload.query_type,
+            transcript=payload.question or "",
+            ocr_text=ocr_text,
+            urgency_level=urgency,
+            recommended_action=action,
+            context_summary=summary,
+            citations=citations,
+        )
+    else:
+        structured = generate_structured_clinical_response(
+            query_type=payload.query_type,
+            transcript=payload.question or "",
+            ocr_text=ocr_text,
+            urgency_level=urgency,
+            recommended_action=action,
+            context_summary=summary,
+            citations=citations,
+        )
 
     response_text = str(structured.get("patient_friendly_answer", "")).strip() or (
         f"{summary}. Recomendacion: {action}"

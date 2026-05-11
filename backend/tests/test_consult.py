@@ -4,6 +4,8 @@ import io
 import pytest
 from PIL import Image
 
+from backend.app.services import consult_service
+
 
 def _audio_payload() -> dict:
     raw_audio = (b"\x00\x01" * 12000)
@@ -150,3 +152,43 @@ def test_consult_image_rejects_over_side_limit(client, auth_headers, monkeypatch
     response = client.post("/consult/image", json=payload, headers=auth_headers)
     assert response.status_code == 422
     assert "resolucion excede el maximo permitido por lado" in response.json()["detail"]
+
+
+def test_consult_audio_budget_skips_stt_rag_llm(client, auth_headers, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_CONSULT_TOTAL_BUDGET_SECONDS", "0.1")
+    monkeypatch.setenv("AI_CONSULT_STAGE_STT_BUDGET_SECONDS", "1.0")
+    monkeypatch.setenv("AI_CONSULT_STAGE_RAG_BUDGET_SECONDS", "1.0")
+    monkeypatch.setenv("AI_CONSULT_STAGE_LLM_BUDGET_SECONDS", "1.0")
+
+    monkeypatch.setattr(consult_service, "transcribe_audio", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("STT should be skipped")))
+    monkeypatch.setattr(consult_service, "retrieve_context", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("RAG should be skipped")))
+    monkeypatch.setattr(consult_service, "generate_structured_clinical_response", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("LLM should be skipped")))
+
+    payload = _audio_payload()
+    payload["transcript_hint"] = "dolor de garganta"
+    response = client.post("/consult/audio", json=payload, headers=auth_headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "completed"
+    assert "informacion parcial por limite de tiempo" in body["response_text"].lower()
+
+
+def test_consult_image_budget_skips_ocr_rag_llm(client, auth_headers, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_CONSULT_TOTAL_BUDGET_SECONDS", "0.1")
+    monkeypatch.setenv("AI_CONSULT_STAGE_OCR_BUDGET_SECONDS", "1.0")
+    monkeypatch.setenv("AI_CONSULT_STAGE_RAG_BUDGET_SECONDS", "1.0")
+    monkeypatch.setenv("AI_CONSULT_STAGE_LLM_BUDGET_SECONDS", "1.0")
+
+    monkeypatch.setattr(consult_service, "extract_text_from_image", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("OCR should be skipped")))
+    monkeypatch.setattr(consult_service, "retrieve_context", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("RAG should be skipped")))
+    monkeypatch.setattr(consult_service, "generate_structured_clinical_response", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("LLM should be skipped")))
+
+    payload = _image_payload()
+    payload["ocr_hint"] = "Paracetamol"
+    response = client.post("/consult/image", json=payload, headers=auth_headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "completed"
+    assert "informacion parcial por limite de tiempo" in body["response_text"].lower()

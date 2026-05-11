@@ -205,6 +205,18 @@ ollama pull llama3.1:8b-instruct
 | `AI_INPUT_MAX_IMAGE_PIXELS` | `2000000` | Max allowed total pixels (`width * height`) |
 | `AI_OCR_PREPROCESS_GRAYSCALE` | `false` | Convert image to grayscale during OCR preprocess (`true`/`false`) |
 
+#### Consult Time Budget
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AI_CONSULT_TOTAL_BUDGET_SECONDS` | `20` | End-to-end time budget for `/consult/*` processing |
+| `AI_CONSULT_STAGE_STT_BUDGET_SECONDS` | `6` | Minimum remaining budget required before running STT stage |
+| `AI_CONSULT_STAGE_OCR_BUDGET_SECONDS` | `5` | Minimum remaining budget required before running OCR stage |
+| `AI_CONSULT_STAGE_RAG_BUDGET_SECONDS` | `2` | Minimum remaining budget required before running RAG stage |
+| `AI_CONSULT_STAGE_LLM_BUDGET_SECONDS` | `7` | Minimum remaining budget required before running LLM stage |
+
+If remaining budget is below a stage threshold, that stage is skipped and the service returns a degraded-but-valid clinical response.
+
 These limits are designed to cap per-request CPU/memory cost and protect throughput under load.
 
 #### Storage Persistence
