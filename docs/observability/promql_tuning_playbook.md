@@ -23,10 +23,28 @@ Arranque:
 docker compose -f docker-compose.observability.yml up -d
 ```
 
+Atajo con script (recomendado):
+
+```bash
+bash start_observability.sh up production
+```
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File start_observability.ps1 -Command up -Profile production
+```
+
 Parada:
 
 ```bash
 docker compose -f docker-compose.observability.yml down
+```
+
+```bash
+bash start_observability.sh down production
+```
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File start_observability.ps1 -Command down -Profile production
 ```
 
 URLs:
@@ -69,9 +87,16 @@ Compatibilidad:
 - `docs/observability/prometheus_alert_rules.yml` se mantiene como starter baseline.
 
 Para usar reglas de staging en el stack quick-start:
-1. Edita `docker-compose.observability.yml`.
-2. Cambia el mount de reglas de production por:
-  `./docs/observability/prometheus_alert_rules.staging.yml:/etc/prometheus/alert_rules/amefa_observability.yml:ro`
+1. Usa profile `staging` en el script launcher.
+2. Ejemplo:
+
+```bash
+bash start_observability.sh up staging
+```
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File start_observability.ps1 -Command up -Profile staging
+```
 
 ## 1) Latencia por etapa (p50/p95/p99)
 

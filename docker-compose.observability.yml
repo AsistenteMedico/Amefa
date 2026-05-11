@@ -7,7 +7,7 @@ services:
       - --web.enable-lifecycle
     volumes:
       - ./docs/observability/stack/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./docs/observability/prometheus_alert_rules.production.yml:/etc/prometheus/alert_rules/amefa_observability.yml:ro
+      - ${ALERT_RULES_FILE:-./docs/observability/prometheus_alert_rules.production.yml}:/etc/prometheus/alert_rules/amefa_observability.yml:ro
       - prometheus_data:/prometheus
     ports:
       - "9090:9090"

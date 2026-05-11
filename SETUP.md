@@ -246,6 +246,8 @@ Detailed PromQL queries and tuning workflow:
 - Prometheus alert rules (staging): `docs/observability/prometheus_alert_rules.staging.yml`
 - Prometheus alert rules (production): `docs/observability/prometheus_alert_rules.production.yml`
 - Observability stack compose (Prometheus + Alertmanager + Grafana): `docker-compose.observability.yml`
+- Observability launcher (Linux/macOS): `start_observability.sh`
+- Observability launcher (Windows): `start_observability.ps1`
 
 #### Storage Persistence
 
