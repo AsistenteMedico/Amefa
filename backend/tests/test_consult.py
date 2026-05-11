@@ -164,6 +164,13 @@ def test_consult_audio_budget_skips_stt_rag_llm(client, auth_headers, monkeypatc
     monkeypatch.setattr(consult_service, "retrieve_context", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("RAG should be skipped")))
     monkeypatch.setattr(consult_service, "generate_structured_clinical_response", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("LLM should be skipped")))
 
+    degraded_calls: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(
+        consult_service,
+        "_inc_degraded_metric",
+        lambda modality, stage, reason="budget": degraded_calls.append((modality, stage, reason)),
+    )
+
     payload = _audio_payload()
     payload["transcript_hint"] = "dolor de garganta"
     response = client.post("/consult/audio", json=payload, headers=auth_headers)
@@ -172,6 +179,9 @@ def test_consult_audio_budget_skips_stt_rag_llm(client, auth_headers, monkeypatc
     body = response.json()
     assert body["status"] == "completed"
     assert "informacion parcial por limite de tiempo" in body["response_text"].lower()
+    assert ("audio", "stt", "budget") in degraded_calls
+    assert ("audio", "rag", "budget") in degraded_calls
+    assert ("audio", "llm", "budget") in degraded_calls
 
 
 def test_consult_image_budget_skips_ocr_rag_llm(client, auth_headers, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -184,6 +194,13 @@ def test_consult_image_budget_skips_ocr_rag_llm(client, auth_headers, monkeypatc
     monkeypatch.setattr(consult_service, "retrieve_context", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("RAG should be skipped")))
     monkeypatch.setattr(consult_service, "generate_structured_clinical_response", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("LLM should be skipped")))
 
+    degraded_calls: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(
+        consult_service,
+        "_inc_degraded_metric",
+        lambda modality, stage, reason="budget": degraded_calls.append((modality, stage, reason)),
+    )
+
     payload = _image_payload()
     payload["ocr_hint"] = "Paracetamol"
     response = client.post("/consult/image", json=payload, headers=auth_headers)
@@ -192,3 +209,45 @@ def test_consult_image_budget_skips_ocr_rag_llm(client, auth_headers, monkeypatc
     body = response.json()
     assert body["status"] == "completed"
     assert "informacion parcial por limite de tiempo" in body["response_text"].lower()
+    assert ("image", "ocr", "budget") in degraded_calls
+    assert ("image", "rag", "budget") in degraded_calls
+    assert ("image", "llm", "budget") in degraded_calls
+
+
+def test_consult_audio_records_stage_latency_metrics(client, auth_headers, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_CONSULT_TOTAL_BUDGET_SECONDS", "30")
+    monkeypatch.setenv("AI_CONSULT_STAGE_STT_BUDGET_SECONDS", "0")
+    monkeypatch.setenv("AI_CONSULT_STAGE_RAG_BUDGET_SECONDS", "0")
+    monkeypatch.setenv("AI_CONSULT_STAGE_LLM_BUDGET_SECONDS", "0")
+
+    monkeypatch.setattr(consult_service, "transcribe_audio", lambda *_args, **_kwargs: ("texto", 0.8))
+    monkeypatch.setattr(consult_service, "retrieve_context", lambda *_args, **_kwargs: {"chunks": [], "citations": []})
+    monkeypatch.setattr(consult_service, "summarize_context", lambda *_args, **_kwargs: "resumen")
+    monkeypatch.setattr(
+        consult_service,
+        "generate_structured_clinical_response",
+        lambda **_kwargs: {
+            "patient_friendly_answer": "ok",
+            "clinical_summary": "sum",
+            "red_flags": [],
+            "next_steps": [],
+            "confidence": "0.8",
+        },
+    )
+
+    stage_calls: list[tuple[str, str, float]] = []
+    monkeypatch.setattr(
+        consult_service,
+        "_record_stage_metric",
+        lambda modality, stage, duration: stage_calls.append((modality, stage, duration)),
+    )
+
+    payload = _audio_payload()
+    payload["transcript_hint"] = "texto"
+    response = client.post("/consult/audio", json=payload, headers=auth_headers)
+
+    assert response.status_code == 200
+    stages = {(modality, stage) for modality, stage, _ in stage_calls}
+    assert ("audio", "stt") in stages
+    assert ("audio", "rag") in stages
+    assert ("audio", "llm") in stages

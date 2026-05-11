@@ -217,6 +217,10 @@ ollama pull llama3.1:8b-instruct
 
 If remaining budget is below a stage threshold, that stage is skipped and the service returns a degraded-but-valid clinical response.
 
+Prometheus metrics exposed for this behavior:
+- `ai_stage_duration_seconds{stage,modality}`
+- `ai_consult_degraded_total{modality,stage,reason}`
+
 These limits are designed to cap per-request CPU/memory cost and protect throughput under load.
 
 #### Storage Persistence

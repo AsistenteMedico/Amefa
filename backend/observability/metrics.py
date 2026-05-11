@@ -26,6 +26,16 @@ AI_RETRY_COUNTER = Counter(
     "AI service retry attempts",
     ["service", "outcome"],
 )
+AI_STAGE_LATENCY = Histogram(
+    "ai_stage_duration_seconds",
+    "AI stage execution duration in seconds",
+    ["stage", "modality"],
+)
+AI_CONSULT_DEGRADED_COUNTER = Counter(
+    "ai_consult_degraded_total",
+    "Consult requests degraded due to guardrails/time budgets",
+    ["modality", "stage", "reason"],
+)
 logger = logging.getLogger("backend.http")
 
 
@@ -51,3 +61,11 @@ class PrometheusMiddleware(BaseHTTPMiddleware):
 def metrics_response() -> Response:
     data = generate_latest()
     return Response(content=data, media_type=CONTENT_TYPE_LATEST)
+
+
+def observe_ai_stage_latency(stage: str, modality: str, duration_seconds: float) -> None:
+    AI_STAGE_LATENCY.labels(stage, modality).observe(max(0.0, float(duration_seconds)))
+
+
+def inc_ai_consult_degraded(modality: str, stage: str, reason: str = "budget") -> None:
+    AI_CONSULT_DEGRADED_COUNTER.labels(modality, stage, reason).inc()
