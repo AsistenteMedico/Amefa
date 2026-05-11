@@ -4,7 +4,7 @@ import os
 import time
 
 from fastapi import HTTPException, status
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 
 def _env_int(name: str, default: int, min_value: int = 1) -> int:
@@ -38,6 +38,22 @@ def max_image_pixels() -> int:
 
 def ocr_preprocess_grayscale_enabled() -> bool:
     return os.getenv("AI_OCR_PREPROCESS_GRAYSCALE", "false").lower() == "true"
+
+
+def ocr_preprocess_autocontrast_enabled() -> bool:
+    return os.getenv("AI_OCR_PREPROCESS_AUTOCONTRAST", "false").lower() == "true"
+
+
+def ocr_preprocess_threshold_enabled() -> bool:
+    return os.getenv("AI_OCR_PREPROCESS_THRESHOLD_ENABLED", "false").lower() == "true"
+
+
+def ocr_preprocess_threshold_value() -> int:
+    try:
+        value = int(os.getenv("AI_OCR_PREPROCESS_THRESHOLD_VALUE", "160"))
+    except (ValueError, TypeError):
+        value = 160
+    return max(0, min(value, 255))
 
 
 # ─── Timestamp Validation ──────────────────────────────────────────────────────
@@ -254,6 +270,9 @@ def preprocess_image_for_ocr(raw: bytes) -> bytes:
     max_side = max_image_side_px()
     max_pixels = max_image_pixels()
     use_grayscale = ocr_preprocess_grayscale_enabled()
+    use_autocontrast = ocr_preprocess_autocontrast_enabled()
+    use_threshold = ocr_preprocess_threshold_enabled()
+    threshold_value = ocr_preprocess_threshold_value()
 
     with Image.open(io.BytesIO(raw)) as img:
         width, height = img.size
@@ -275,6 +294,14 @@ def preprocess_image_for_ocr(raw: bytes) -> bytes:
 
         if use_grayscale:
             processed = processed.convert("L")
+
+        if use_autocontrast:
+            processed = ImageOps.autocontrast(processed)
+
+        if use_threshold:
+            if processed.mode != "L":
+                processed = processed.convert("L")
+            processed = processed.point(lambda p: 255 if p >= threshold_value else 0)
 
         out = io.BytesIO()
         save_format = (img.format or "PNG").upper()

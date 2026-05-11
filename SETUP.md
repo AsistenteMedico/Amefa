@@ -205,6 +205,9 @@ ollama pull llama3.1:8b-instruct
 | `AI_INPUT_MAX_IMAGE_SIDE_PX` | `1600` | Max allowed width or height (pixels) before validation rejects input |
 | `AI_INPUT_MAX_IMAGE_PIXELS` | `2000000` | Max allowed total pixels (`width * height`) |
 | `AI_OCR_PREPROCESS_GRAYSCALE` | `false` | Convert image to grayscale during OCR preprocess (`true`/`false`) |
+| `AI_OCR_PREPROCESS_AUTOCONTRAST` | `false` | Apply autocontrast during OCR preprocess (`true`/`false`) |
+| `AI_OCR_PREPROCESS_THRESHOLD_ENABLED` | `false` | Apply binary thresholding during OCR preprocess (`true`/`false`) |
+| `AI_OCR_PREPROCESS_THRESHOLD_VALUE` | `160` | Threshold value (0-255) used when thresholding is enabled |
 
 #### Consult Time Budget
 

@@ -61,3 +61,23 @@ def test_preprocess_image_for_ocr_grayscale(monkeypatch: pytest.MonkeyPatch) -> 
 
     with Image.open(io.BytesIO(out)) as image:
         assert image.mode == "L"
+
+
+def test_preprocess_image_for_ocr_autocontrast(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_OCR_PREPROCESS_AUTOCONTRAST", "true")
+    raw = _make_png(64, 64)
+    out = preprocess_image_for_ocr(raw)
+
+    with Image.open(io.BytesIO(out)) as image:
+        assert image.size == (64, 64)
+
+
+def test_preprocess_image_for_ocr_threshold_binary(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_OCR_PREPROCESS_THRESHOLD_ENABLED", "true")
+    monkeypatch.setenv("AI_OCR_PREPROCESS_THRESHOLD_VALUE", "128")
+    raw = _make_png(64, 64)
+    out = preprocess_image_for_ocr(raw)
+
+    with Image.open(io.BytesIO(out)) as image:
+        values = set(image.getdata())
+    assert values.issubset({0, 255})
