@@ -68,6 +68,9 @@ bash start.sh down
 Start observability stack:
 ```powershell
 # Windows
+start_observability.bat up production
+
+# Windows (PowerShell)
 PowerShell -ExecutionPolicy Bypass -File start_observability.ps1 -Command up -Profile production
 # Linux/macOS
 bash start_observability.sh up production

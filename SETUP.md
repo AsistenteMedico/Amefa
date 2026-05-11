@@ -248,6 +248,7 @@ Detailed PromQL queries and tuning workflow:
 - Observability stack compose (Prometheus + Alertmanager + Grafana): `docker-compose.observability.yml`
 - Observability launcher (Linux/macOS): `start_observability.sh`
 - Observability launcher (Windows): `start_observability.ps1`
+- Observability launcher (Windows double-click): `start_observability.bat`
 
 #### Storage Persistence
 
