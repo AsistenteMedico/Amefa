@@ -146,6 +146,28 @@ class TestWhisperModelRetry:
         assert result is None
 
 
+class TestEnergyFallback:
+    def test_energy_fallback_high_energy_classifies_speech(self):
+        stt = _reload_stt()
+        raw = (b"\x10\x27" * 8000)  # ~10000 amplitude PCM16
+
+        text, conf = stt._energy_fallback(raw)
+
+        assert "Paciente refiere sintomas" in text
+        assert conf == 0.55
+
+    def test_energy_fallback_respects_sampling_limit_env(self, monkeypatch):
+        stt = _reload_stt()
+        monkeypatch.setenv("AI_STT_ENERGY_MAX_SAMPLES", "1000")
+
+        # Long low-energy clip; should remain in low/noise classes without errors.
+        raw = (b"\x20\x00" * 200000)
+        text, conf = stt._energy_fallback(raw)
+
+        assert isinstance(text, str)
+        assert conf in {0.25, 0.35, 0.55}
+
+
 # ---------------------------------------------------------------------------
 # Utility — custom __import__ hook to inject fake faster_whisper
 # ---------------------------------------------------------------------------

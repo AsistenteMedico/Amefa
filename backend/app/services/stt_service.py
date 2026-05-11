@@ -104,6 +104,50 @@ def _stt_backoff_seconds(attempt: int) -> float:
     return base * (2 ** max(0, attempt - 1))
 
 
+def _stt_energy_max_samples() -> int:
+    try:
+        value = int(os.getenv("AI_STT_ENERGY_MAX_SAMPLES", "48000"))
+    except (ValueError, TypeError):
+        value = 48000
+    return max(1000, min(value, 2_000_000))
+
+
+def _mean_abs_pcm16(raw: bytes) -> float:
+    """Compute mean absolute PCM16 energy using bounded sampling.
+
+    Uses NumPy vectorization when available; otherwise falls back to an
+    iterator-based scan without materializing all samples in memory.
+    """
+    n_samples = len(raw) // 2
+    if n_samples <= 0:
+        return 0.0
+
+    max_samples = _stt_energy_max_samples()
+    step = 1 if n_samples <= max_samples else (n_samples + max_samples - 1) // max_samples
+
+    try:
+        import numpy as np
+
+        samples = np.frombuffer(raw, dtype=np.int16).astype(np.int32)
+        if step > 1:
+            samples = samples[::step]
+        if samples.size == 0:
+            return 0.0
+        return float(np.mean(np.abs(samples)))
+    except ImportError:
+        pass
+
+    total = 0
+    count = 0
+    for idx, (sample,) in enumerate(struct.iter_unpack("<h", raw)):
+        if step > 1 and (idx % step) != 0:
+            continue
+        total += abs(sample)
+        count += 1
+
+    return total / max(count, 1)
+
+
 # Separate function so tests can monkeypatch without sleeping.
 def _stt_sleep(seconds: float) -> None:  # pragma: no cover
     time.sleep(seconds)
@@ -169,8 +213,7 @@ def _energy_fallback(raw: bytes) -> tuple[str, float]:
     if n_samples <= 0:
         return "No se detecta audio utilizable.", 0.20
 
-    samples = struct.unpack_from(f"<{n_samples}h", raw, 0)
-    mean_energy = sum(abs(s) for s in samples) / max(n_samples, 1)
+    mean_energy = _mean_abs_pcm16(raw)
 
     if mean_energy > 3000:
         return "Paciente refiere sintomas en audio. Requiere evaluacion orientativa.", 0.55

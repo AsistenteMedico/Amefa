@@ -122,6 +122,7 @@ CORS_ALLOWED_ORIGINS=https://localhost,https://192.168.1.100,https://app.healthc
 | `AI_STT_COMPUTE_TYPE` | `int8` | Quantization: `int8`, `int8_float32`, `int8_bfloat16`, `float32` |
 | `AI_STT_LANGUAGE` | `es` | Language code (ISO 639-1) |
 | `AI_STT_BEAM_SIZE` | `3` | Beam search width (1-20; higher = more accurate but slower) |
+| `AI_STT_ENERGY_MAX_SAMPLES` | `48000` | Max sampled PCM16 points used by non-AI energy fallback (caps CPU on long audio) |
 
 **Recommendations:**
 - `AI_STT_DEVICE=cpu` for development
