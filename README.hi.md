@@ -1,338 +1,231 @@
-# AMEFA - परिवार चिकित्सा सहायक
+﻿# AMEFA (परिवारी चिकित्सा सहायक) — तकनीकी दस्तावेज़
 
-## AMEFA क्या है?
+## आर्किटेक्चर अवलोकन
 
-AMEFA एक स्मार्ट चिकित्सा परामर्श प्रणाली है जिसमें शामिल है:
-- 🖥️ **बैकएंड**: सर्वर जो चिकित्सा परामर्श को संभालता है (PC/सर्वर पर चलता है)
-- 📱 **क्लाइंट डिवाइस**: ESP32 (हार्डवेयर) या Android फोन (ऐप)
-- 📡 **कनेक्शन**: स्थानीय WiFi या रिमोट सर्वर (VPN/सुरक्षित इंटरनेट) के माध्यम से संचार
+AMEFA एक बुद्धिमान चिकित्सा परामर्श प्लेटफ़ॉर्म है जो जुड़ता है:
 
-⚠️ **इंटरनेट के बारे में महत्वपूर्ण नोट** :
-- **प्रारंभिक सेटअप (पहली बार)**: हाँ, Docker, AI मॉडल आदि डाउनलोड करने के लिए इंटरनेट की आवश्यकता है।
-- **स्थानीय नेटवर्क में दैनिक उपयोग**: नहीं, बाहरी इंटरनेट की आवश्यकता नहीं है।
-- **रिमोट सर्वर के साथ दैनिक उपयोग**: हाँ, क्लाइंट और बैकएंड के बीच इंटरनेट या VPN आवश्यक है।
+- **एज डिवाइस** (ESP32-CAM या Android क्लाइंट)
+- **FastAPI बैकएंड** (ऑडियो/इमेज प्रोसेसिंग, OCR, LLM, TTS)
+- **अवलोकन क्षमता स्टैक** (Prometheus, Alertmanager, Grafana)
+- **Docker अवसंरचना** (Docker Compose with profiles)
 
-आप कर सकते हैं:
-- 🗣️ **अपने लक्षणों** के बारे में बात करें
-- 📸 **त्वचा की स्थिति, दवाओं या प्रिस्क्रिप्शन की तस्वीरें** लें
-- 👂 **चिकित्सा सुझाव सुनें**
+## मुख्य घटक
 
-सब कुछ **निजी, सुरक्षित और स्थानीय नेटवर्क**।
+### 1. FastAPI बैकएंड (backend/)
 
-## विशेषताएं
+**सुरक्षा स्टैक:**
+- JWT HS256 (python-jose 3.3.0): TTL 900s, `JWT_PREVIOUS_SECRET` के साथ कुंजी रोटेशन
+- दर सीमा: 60 req/min वैश्विक (slowapi), 20 req/min पर `/auth/token`
+- CORS `CORS_ALLOWED_ORIGINS` के विरुद्ध सत्यापित
+- Pydantic v2 सत्यापन: `extra="forbid"`, `str_strip_whitespace=True`
 
-✅ **वॉयस परामर्श** - प्राकृतिक रूप से बात करें  
-✅ **इमेज परामर्श** - अपने लक्षण दिखाएं  
-✅ **वॉयस जवाब** - सुझाव सुनें  
-✅ **निजी** - आपका डेटा नियंत्रित नेटवर्क पाथ (LAN/VPN/HTTPS) पर जाता है  
-✅ **लचीली टोपोलॉजी** - लोकल बैकएंड या रिमोट बैकएंड
-✅ **24/7 उपलब्ध** - बैकएंड चलते समय हमेशा तैयार  
+**मुख्य मार्ग (app/routers/):**
 
-## त्वरित स्थापना (कोई तकनीकी अनुभव नहीं)
+| मार्ग | विधि | इनपुट | आउटपुट | नोट्स |
+|-------|------|-------|---------|-------|
+| `/health` | GET | — | `{"status":"ok"}` | कोई प्रमाणीकरण नहीं |
+| `/auth/token` | POST | device_id | access_token | Device-ID हेडर आवश्यक |
+| `/consult/audio` | POST | base64 PCM + prompt | ConsultResult | STT→RAG→LLM→TTS प्रवाह |
+| `/consult/image` | POST | base64 JPEG + prompt | ConsultResult | OCR→RAG→LLM→TTS प्रवाह |
 
-### विंडोज़ पर
+**सेवाएं (app/services/):**
 
-1. **प्रोजेक्ट डाउनलोड करें**
-   - अपने तकनीकी संपर्क से `AMEFA.zip` मांगें
-   - या GitHub से ZIP के रूप में डाउनलोड करें
+| सेवा | जिम्मेदारी | प्रवाह |
+|------|-----------|-------|
+| input_validation.py | Base64 डिकोड, MIME सत्यापन, प्रीकम्प्रेसन | सत्यापन → डिकोड → भंडारण |
+| audio_processor.py | PCM → WAV, ऊर्जा सामान्यीकरण | सत्यापन → प्रीप्रोसेसिंग |
+| stt_service.py | वाक् से पाठ (OpenAI Whisper फॉलबैक) | ऑडियो बाइट्स → प्रतिलेखन |
+| ocr_service.py | Tesseract + फॉलबैक श्रृंखला | छवि → पाठ |
+| rag_service.py | वेक्टर दस्तावेज़ खोज (स्टब) | प्रश्न → प्रासंगिक दस्तावेज़ |
+| llm_service.py | प्रतिक्रिया पीढ़ी (LLaMA via ollama/vLLM + फॉलबैक) | संदर्भ → प्रतिक्रिया पाठ |
+| tts_service.py | वाक् संश्लेषण (MusicGen / TTS HTTP) | पाठ → ऑडियो WAV |
+| guardrails_service.py | आपातकाल का पता लगाना, ध्वज | प्रतिक्रिया → urgency_level |
+| consult_service.py | मुख्य समन्वयक | ऑडियो/छवि → ConsultResult |
 
-2. **अपने PC पर निकालें**
-   - राइट क्लिक करें → सभी निकालें
-   - एक फोल्डर चुनें (जैसे: `C:\AMEFA`)
+**बजट और ह्रास:**
 
-3. **स्थापना चलाएं**
-   - निकाले गए फोल्डर को खोलें
-   - `scripts` फोल्डर खोजें
-   - `setup.bat` पर डबल-क्लिक करें
-   - समाप्ति तक प्रतीक्षा करें
+प्रत्येक चरण की विलंबता बजट है और ह्रास हो सकता है:
 
-4. **सिस्टम शुरू करें**
-   - `start.bat` पर डबल-क्लिक करें
-   - 1-2 मिनट प्रतीक्षा करें
+```python
+_STAGE_BUDGETS = {
+    "stt": 15,       # सेकंड
+    "ocr": 8,
+    "rag": 5,
+    "llm": 20,
+    "tts": 10,
+    "overall": 60
+}
+```
 
-5. **सत्यापित करें कि यह काम करता है**
-   - ब्राउज़र खोलें: `https://localhost/health`
-   - यदि आप `{"status":"ok"}` देखते हैं, तो यह अच्छा है ✅
+### 2. ESP32 डिवाइस (esp32_firmware/)
 
-### Linux/macOS पर
+**हार्डवेयर:**
+- माइक्रो: ESP32-S3 (डुअल-कोर 240MHz, PSRAM 8MB)
+- ऑडियो सेंसर: INMP441 (I2S RX 16kHz PCM 16-bit)
+- कैमरा: OV2640 (JPEG 320x240)
+- आउटपुट: MAX98357A + 3W स्पीकर (I2S TX)
+- नियंत्रण: Servo FS5106R (PWM 50Hz)
+
+**मुख्य प्रवाह (src/main.cpp):**
+
+```cpp
+setup() {
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  api_client.authenticate(DEVICE_ID);
+}
+
+loop() {
+  // WiFi पुनः कनेक्शन
+  if (!WiFi.isConnected()) {
+    WiFi.reconnect();  // घातीय बैकऑफ के साथ
+  }
+  
+  // 80% TTL पर टोकन ताज़ा करें
+  if (api_client.tokenTTL() < 900 * 0.2) {
+    api_client.authenticate(DEVICE_ID);
+  }
+  
+  // ऑडियो कैप्चर करें (500 ms)
+  audio_capture.capture(buffer, 500);
+  api_client.postAudio(buffer, "नैदानिक भाषण");
+  
+  // यदि प्रतिक्रिया में "activity_detected" है
+  if (response.ai_label == "activity_detected") {
+    camera_capture.capture(jpeg_buffer);
+    api_client.postImage(jpeg_buffer, "फोटो विश्लेषण करें");
+  }
+  
+  delay(2000);
+}
+```
+
+### 3. अवलोकन क्षमता स्टैक
+
+**घटक (docker-compose.observability.yml):**
+
+| सेवा | पोर्ट | जिम्मेदारी |
+|------|------|-----------|
+| Prometheus | 9090 | FastAPI मेट्रिक्स स्क्रैपिंग @ :8000/metrics |
+| Alertmanager | 9093 | सतर्कता मूल्यांकन और रूटिंग |
+| Grafana | 3000 | डैशबोर्ड + सतर्कता नियम |
+
+**सतर्कता नियम (स्टेजिंग vs उत्पादन):**
+
+| सतर्कता | स्टेजिंग | उत्पादन | क्रिया |
+|---------|---------|---------|--------|
+| p95 चरण विलंबता | > 8s 15m के लिए | > 6s 10m के लिए | चेतावनी |
+| ऑडियो ह्रास अनुपात | > 15% 10m में | > 8% 10m में | चेतावनी |
+| सर्किट ब्रेकर खुला | 5m के लिए | 3m के लिए | गंभीर |
+
+फ़ाइलें:
+- `docs/observability/prometheus_alert_rules.staging.yml`
+- `docs/observability/prometheus_alert_rules.production.yml`
+
+## तकनीकी कॉन्फ़िगरेशन (पर्यावरण चर)
+
+**.env फ़ाइल**
 
 ```bash
-# डाउनलोड करें
-git clone https://github.com/joseangelalvarez/healthcare-device-platform AMEFA
-cd AMEFA
+# ── JWT सुरक्षा ──
+JWT_SECRET=<96-char-random-hex>
+JWT_PREVIOUS_SECRET=<96-char-random-hex>
+JWT_EXPIRES_SECONDS=900
 
-# स्थापित करें
-bash scripts/setup.sh
+# ── नेटवर्क / CORS ──
+CORS_ALLOWED_ORIGINS=https://192.168.1.100
 
-# चलाएं
-bash scripts/start.sh
+# ── दर सीमा ──
+RATE_LIMIT_PER_MINUTE=60
+
+# ── भंडारण ──
+STORAGE_PERSIST=false
+
+# ── लॉगिंग ──
+LOG_LEVEL=INFO
+
+# ── AI सेवाएं ──
+AI_LLM_ENABLED=false
+AI_LLM_MODEL=llama3.1:8b-instruct
+AI_LLM_API_URL=http://ollama:11434
+
+AI_TTS_ENABLED=false
+AI_STT_ENABLED=false
+AI_OCR_ENABLED=false
+
+# ── अवलोकन क्षमता ──
+OTEL_ENABLED=true
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+
+# ── पुनः प्रयास और सर्किट ब्रेकर ──
+AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
+AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
 ```
 
-## दैनिक उपयोग उपकरण
+## परीक्षण और सत्यापन
 
-**Windows पर, ये आपके मुख्य उपकरण हैं:**
-
-| फाइल | कार्य |
-|------|------|
-| `start.bat` | सिस्टम शुरू करें |
-| `stop_backend.bat` | सिस्टम बंद करें |
-| `restart_backend.bat` | यदि कुछ विफल हो तो पुनः आरंभ करें |
-| `start.bat logs` | देखें कि क्या हो रहा है |
-
-बस **डबल-क्लिक** करें जिसकी आपको आवश्यकता है।
-
-## Android पर स्थापित करें (वैकल्पिक)
-
-### APK क्या है?
-एक **APK** Android ऐप्स के लिए इंस्टॉलेशन फाइल है (Windows पर .exe की तरह)।
-इसमें पूरा ऐप्लिकेशन शामिल है: कोड, इमेजेस और कॉन्फ़िगरेशन।
-
-### ऐप कैसे काम करता है
-
-**मोड चयन :**
-- 🎤 **ऑडियो मोड** : रिकॉर्ड दबाएं → 4 सेकंड बोलें → प्रतिक्रिया पाएं
-- 🖼️ **इमेज मोड** : फोटो चुनें → सवाल पूछें → जमा करें
-
-**कनेक्शन प्रवाह :**
-1. उस WiFi से कनेक्ट करें जहां बैकएंड चल रहा है
-2. ऐप परामर्श (ऑडियो/इमेज) बैकएंड को भेजता है
-3. बैकएंड प्रक्रिया करता है और प्रतिक्रिया देता है
-4. ऐप पाठ प्रतिक्रिया दिखाता है
-5. वैकल्पिक : प्रतिक्रिया को ऑडियो के रूप में चलाएं (TTS)
-
-### ⚠️ महत्वपूर्ण: बैकएंड पता कॉन्फ़िगर करें
-
-अब ऐप में Settings स्क्रीन है, इसलिए कोड संपादित करने की जरूरत नहीं है।
-
-1. अपने फोन पर AMEFA खोलें।
-2. **Settings** पर टैप करें।
-3. होस्ट, पोर्ट, HTTPS और रिकॉर्डिंग अवधि सेट करें।
-4. **Save Settings** पर टैप करें।
-
-यदि अभी तक कुछ भी सेट नहीं किया गया है, ऐप डिफ़ॉल्ट पता उपयोग करता है: `http://10.0.2.2:8000/`।
-
-### विकल्प 1: स्वचालित बिल्ड (अनुशंसित)
-
-AMEFA में APK को स्वचालित रूप से जेनरेट करने के लिए एक स्क्रिप्ट शामिल है:
+### 1. यूनिट परीक्षण (backend/tests/)
 
 ```bash
-# प्रोजेक्ट रूट फोल्डर से:
-scripts\build_android_apk.bat     # Windows
-scripts/build_android_apk.sh      # Linux/macOS
+python -m pytest backend/tests -v
+
+# कवरेज:
+# - test_api_contract.py: अनुरोध/प्रतिक्रिया सत्यापन
+# - test_consult.py: समन्वय और बजट
+# - test_input_validation.py: डिकोडिंग और प्रीकम्प्रेसन
 ```
 
-APK यहां दिखाई देगा:
-```
-android_client/app/build/outputs/apk/debug/app-debug.apk
-```
+### 2. एकीकरण परीक्षण (कोई वास्तविक हार्डवेयर नहीं)
 
-**पूर्व-आवश्यकताएं:**
-- Java 17 इंस्टॉल किया हुआ
-- Android SDK डाउनलोड किया हुआ
-- (स्क्रिप्ट बाकी स्वचालित रूप से डाउनलोड करती है)
-
-### विकल्प 2: मैनुअल बिल्ड (यदि स्क्रिप्ट विफल हो)
-
-यदि स्क्रिप्ट काम नहीं करती, तो मैनुअली कंपाइल करें:
-
-**Windows पर:**
 ```bash
-cd android_client
-gradlew.bat assembleDebug
+bash scripts/test_integration.sh
 
-**Linux/macOS पर:**
+# कदम:
+# 1. docker-compose up
+# 2. /health की प्रतीक्षा करें (timeout 60s)
+# 3. python scripts/simulate_device.py
+# 4. docker-compose down
+```
+
+### 3. प्रदर्शन ट्यूनिंग
+
+**डैशबोर्ड:** `docs/observability/grafana_consult_tuning_dashboard.json`
+
+**प्लेबुक:** `docs/observability/promql_tuning_playbook.md`
+
+## तकनीकी समस्या निवारण
+
+### JWT तेजी से समाप्त होता है
+
+**निदान:**
+
 ```bash
-cd android_client
-./gradlew assembleDebug
+grep JWT_EXPIRES_SECONDS .env
+grep "401 Unauthorized" logs/backend.log
 ```
 
-APK स्थिति:
+**समाधान:**
+
+- ESP32 पर NTP सिंक करें
+- `JWT_EXPIRES_SECONDS` बढ़ाएं
+- `JWT_PREVIOUS_SECRET` तैनाती सत्यापित करें
+
+### सर्किट ब्रेकर खुला (LLM)
+
+**निदान:**
+
 ```
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-**समस्या निवारण:**
-- **"sdkmanager not found"**: https://developer.android.com/studio/command-line से Android SDK डाउनलोड करें
-- **"java not found"**: https://adoptium.net/ से JDK 17 इंस्टॉल करें
-- **Gradle धीमा**: पहली बिल्ड में सामान्य (5-10 मिनट)
-
-### फोन पर इंस्टॉलेशन
-
-**विधि 1: Android Debug Bridge के माध्यम से**
-```bash
-# USB के माध्यम से डेवलपर मोड में फोन कनेक्ट करें
-adb install android_client/app/build/outputs/apk/debug/app-debug.apk
+ai_circuit_breaker_events{service="llm", event="open"}
 ```
 
-**विधि 2: मैनुअल (आसान)**
-1. `app-debug.apk` को अपने फोन पर कॉपी करें
-2. फोन पर फाइलें ऐप खोलें
-3. APK फाइल खोजें और टैप करें
-4. इंस्टॉलेशन की पुष्टि करें
-5. अनुरोधित अनुमतियां दें
+**सामान्य कारण:**
 
-**नोट:** आपका फोन अज्ञात स्रोतों के बारे में चेतावनी दे सकता है।
-सेटिंग्स > सुरक्षा पर जाएं और "अज्ञात ऐप्स" को सक्षम करें।
-## त्वरित स्थापना - केवल 2 कदम!
+- LLM टाइमआउट बहुत कम: `AI_LLM_TIMEOUT_SECONDS` बढ़ाएं
+- Ollama अप्राप्य: कनेक्टिविटी सत्यापित करें
+- दर सीमा: घातीय बैकऑफ की समीक्षा करें
 
-### विंडोज पर - और भी आसान!
+## त्वरित संदर्भ
 
-**चरण 1: सब कुछ स्थापित करें** (केवल एक बार)
-
-परियोजना फ़ोल्डर खोलें और खोजें:
-- फ़ाइल: `setup.bat`
-- डबल क्लिक करें
-
-स्वचालित रूप से स्थापित करता है:
-- ✅ Python 3.9+
-- ✅ Docker Desktop
-- ✅ Git Bash
-- ✅ Java 17 (Android विकास के लिए)
-- ✅ आभासी वातावरण (.venv)
-- ✅ कॉन्फ़िगरेशन फ़ाइल (.env)
-
-**चरण 2: सिस्टम शुरू करें**
-
-फ़ाइल खोजें:
-- फ़ाइल: `start.bat`
-- डबल क्लिक करें
-
-हो गया! बैकएंड उपलब्ध है: `https://localhost`
-
-### Linux/macOS पर
-
-**चरण 1: सब कुछ स्थापित करें** (केवल एक बार)
-```bash
-bash setup.sh
-```
-
-**चरण 2: सिस्टम शुरू करें**
-```bash
-bash start.sh
-```
-
-हो गया! बैकएंड उपलब्ध है: `https://localhost`
-
-## दैनिक उपयोग आदेश
-
-**विंडोज (डबल क्लिक या टर्मिनल):**
-- `start.bat` - बैकएंड शुरू करें
-- या टर्मिनल से:
-   ```
-   start.bat down    - सिस्टम बंद करें
-   start.bat restart - सिस्टम पुनः शुरू करें
-   start.bat logs    - लाइव लॉग देखें
-   ```
-
-**Linux/macOS:**
-```bash
-bash start.sh logs    # लाइव लॉग देखें
-bash start.sh down    # सिस्टम बंद करें
-bash start.sh restart # सिस्टम पुनः शुरू करें
-```
-### ऐप का उपयोग करें
-
-1. अपने फोन पर AMEFA खोलें
-2. मोड चुनें: **ऑडियो** (माइक्रोफोन) या **इमेज** (फोटो)
-3. **ऑडियो**: "Record" बटन दबाएं → 4 सेकंड बोलें
-4. **इमेज**: फोटो चुनें → सवाल पूछें → जमा करें
-5. स्क्रीन पर प्रतिक्रिया की प्रतीक्षा करें
-6. वैकल्पिक रूप से ऑडियो के माध्यम से सुनें (स्पीकर आइकन टैप करें)
-
-## हार्डवेयर सेटअप (वैकल्पिक)
-
-यदि आप भौतिक डिवाइस का उपयोग करना चाहते हैं:
-
-### आवश्यक घटक
-- 1x ESP32-S3 (मुख्य बोर्ड)
-- 1x INMP441 माइक्रोफोन (वॉयस रिकॉर्डिंग)
-- 1x MAX98357A एम्पलीफायर (ऑडियो जवाब)
-- 1x 3W स्पीकर (ऑडियो आउटपुट)
-- 1x OV2640 कैमरा (वैकल्पिक, फोटो के लिए)
-
-### वायरिंग आरेख
-
-**INMP441 माइक्रोफोन:**
-```
-INMP441 VDD  → ESP32 3V3
-INMP441 GND  → ESP32 GND
-INMP441 WS   → ESP32 GPIO41
-INMP441 SCK  → ESP32 GPIO42
-INMP441 SD   → ESP32 GPIO40
-```
-
-**MAX98357A एम्पलीफायर:**
-```
-MAX98357A VIN   → 5V
-MAX98357A GND   → GND
-MAX98357A BCLK  → ESP32 GPIO38
-MAX98357A LRC   → ESP32 GPIO39
-MAX98357A DIN   → ESP32 GPIO37
-स्पीकर → MAX98357A के SPK+ और SPK-
-```
-
-## पहला पूर्ण परीक्षण
-
-### 1. बैकएंड काम करता है
-```bash
-curl -k https://localhost/health
-# प्रतिक्रिया देनी चाहिए: {"status":"ok"}
-```
-
-### 2. ESP32 कनेक्ट करें (यदि आपके पास है)
-- USB के माध्यम से ESP32 कनेक्ट करें
-- `esp32_firmware` फोल्डर खोलें
-- VS Code में PlatformIO एक्सटेंशन इंस्टॉल करें
-- `esp32_firmware/include/user_config.h` संपादित करें:
-  ```c
-  #define WIFI_SSID "your_wifi"
-  #define WIFI_PASSWORD "your_password"
-  #define BACKEND_BASE_URL "https://your_ip:8000"
-  ```
-- Build → Upload पर क्लिक करें
-
-### 3. परामर्श करें
-- ESP32 पर बटन दबाएं
-- माइक्रोफोन में बात करें
-- जवाब की प्रतीक्षा करें
-
-## सामान्य समस्याएं
-
-| समस्या | समाधान |
-|--------|--------|
-| "पोर्ट 80/443 उपयोग में है" | कोई अन्य प्रोग्राम इसका उपयोग कर रहा है। Docker या IIS बंद करें |
-| "बैकएंड से कनेक्ट नहीं कर सकते" | सत्यापित करें कि बैकएंड चल रहा है (`start.bat`) |
-| "स्पीकर से कोई आवाज नहीं" | MAX98357A कनेक्शन जांचें |
-| "पहली रन धीमी है" | सामान्य - AI घटकों को डाउनलोड कर रहा है (5-10 मिनट) |
-
-## सुरक्षा नोटिस
-
-⚠️ **AMEFA मदद करता है लेकिन पेशेवर डॉक्टरों की जगह नहीं ले सकता।**
-
-आपातकाल में, एम्बुलेंस बुलाएं: **102 या आपका स्थानीय आपातकाल नंबर।**
-
-## सहायता प्राप्त करें
-
-1. लॉग पढ़ें: `start.bat logs`
-2. डॉक्यूमेंटेशन देखें: `docs/` फोल्डर
-3. GitHub पर "Issue" खोलें और अपनी समस्या का वर्णन करें
-4. अपने संस्थान की तकनीकी टीम से संपर्क करें
-
-## लाइसेंस
-
-AMEFA MIT लाइसेंस के तहत ओपन-सोर्स सॉफ्टवेयर है।
-आप इसे स्वतंत्र रूप से उपयोग, संशोधित और वितरित कर सकते हैं।
-
-## अगला कदम
-
-अब चलाएं:
-```bash
-setup.bat   # Windows, केवल एक बार
-start.bat   # Windows, बैकएंड शुरू करें
-bash setup.sh
-bash start.sh
-```
-
-और अपने ब्राउज़र में खोलें: **https://localhost/health**
-
-आपका सिस्टम तैयार है! 🎉
+- कोड: `backend/app/main.py`
+- कॉन्फ़िगरेशन: `.env.example`
+- परीक्षण: `backend/tests/`
+- मेट्रिक्स: `backend/observability/metrics.py`

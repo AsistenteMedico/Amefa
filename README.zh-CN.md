@@ -1,343 +1,231 @@
-# AMEFA - 家庭医学助手
+﻿# AMEFA（家庭医疗助手）— 技术文档
 
-## 什么是 AMEFA？
+## 架构概述
 
-AMEFA 是一个智能医疗咨询系统，由以下部分组成：
-- 🖥️ **后端**：处理医疗咨询的服务器（在 PC/服务器上运行）
-- 📱 **客户端设备**：ESP32（硬件）或 Android 手机（应用）
-- 📡 **连接**：可通过本地 WiFi 通信，或连接远程服务器（VPN/安全互联网）
+AMEFA是一个智能医疗咨询平台，连接：
 
-⚠️ **关于互联网的重要说明** ：
-- **首次设置**：是的，需要互联网下载 Docker、AI 模型等。
-- **本地网络日常使用**：否，不需要外部互联网。
-- **远程服务器日常使用**：是的，客户端与后端之间需要互联网或 VPN。
+- **边缘设备** (ESP32-CAM或Android客户端)
+- **FastAPI后端** (音频/图像处理、OCR、LLM、TTS)
+- **可观测性堆栈** (Prometheus、Alertmanager、Grafana)
+- **Docker基础设施** (Docker Compose带profiles)
 
-您可以：
-- 🗣️ **说话**描述您的症状
-- 📸 **拍照**皮肤状况、药物或处方
-- 👂 **聆听**医学建议
+## 主要组件
 
-完全**私密、安全且本地网络**。
+### 1. FastAPI后端 (backend/)
 
-## 功能特性
+**安全堆栈：**
+- JWT HS256 (python-jose 3.3.0): TTL 900s，用`JWT_PREVIOUS_SECRET`实现密钥轮换
+- 速率限制: 60 req/min全局(slowapi)，20 req/min on `/auth/token`
+- CORS验证`CORS_ALLOWED_ORIGINS`
+- Pydantic v2验证: `extra="forbid"`，`str_strip_whitespace=True`
 
-✅ **语音咨询** - 自然交流  
-✅ **图像咨询** - 显示您的症状  
-✅ **语音响应** - 聆听建议  
-✅ **隐私保护** - 数据通过受控网络路径传输（LAN/VPN/HTTPS）  
-✅ **拓扑灵活** - 后端可本地部署或远程部署
-✅ **全天候可用** - 后端运行时随时准备就绪  
+**主要路由 (app/routers/):**
 
-## 快速安装（无需技术经验）
+| 路由 | 方法 | 输入 | 输出 | 说明 |
+|------|------|------|------|------|
+| `/health` | GET | — | `{"status":"ok"}` | 无认证 |
+| `/auth/token` | POST | device_id | access_token | Device-ID头必需 |
+| `/consult/audio` | POST | base64 PCM + prompt | ConsultResult | STT→RAG→LLM→TTS流程 |
+| `/consult/image` | POST | base64 JPEG + prompt | ConsultResult | OCR→RAG→LLM→TTS流程 |
 
-### 在 Windows 上
+**服务 (app/services/):**
 
-1. **下载项目**
-   - 向您的技术联系人要求 `AMEFA.zip`
-   - 或从 GitHub 下载为 ZIP
+| 服务 | 职责 | 流程 |
+|------|------|------|
+| input_validation.py | Base64解码、MIME验证、预压缩 | 验证→解码→存储 |
+| audio_processor.py | PCM→WAV、能量归一化 | 验证→预处理 |
+| stt_service.py | 语音转文本(OpenAI Whisper备选) | 音频字节→转录 |
+| ocr_service.py | Tesseract + 备选链 | 图像→文本 |
+| rag_service.py | 向量文档搜索(stub) | 查询→相关文档 |
+| llm_service.py | 响应生成(LLaMA via ollama/vLLM + 备选) | 上下文→响应文本 |
+| tts_service.py | 语音合成(MusicGen / TTS HTTP) | 文本→audio WAV |
+| guardrails_service.py | 紧急情况检测、标记 | 响应→紧急程度 |
+| consult_service.py | 主协调器 | 音频/图像→ConsultResult |
 
-2. **在 PC 上解压**
-   - 右键单击 → 解压缩全部
-   - 选择一个文件夹（例：`C:\AMEFA`）
+**预算和降级：**
 
-3. **运行安装**
-   - 打开解压缩的文件夹
-   - 找到 `scripts` 文件夹
-   - 双击 `setup.bat`
-   - 等待完成
+每个阶段都有延迟预算，可以降级：
 
-4. **启动系统**
-   - 双击 `start.bat`
-   - 等待 1-2 分钟
+```python
+_STAGE_BUDGETS = {
+    "stt": 15,       # 秒
+    "ocr": 8,
+    "rag": 5,
+    "llm": 20,
+    "tts": 10,
+    "overall": 60
+}
+```
 
-5. **验证是否工作**
-   - 打开浏览器：`https://localhost/health`
-   - 如果看到 `{"status":"ok"}`，就成功了 ✅
+### 2. ESP32设备 (esp32_firmware/)
 
-### 在 Linux/macOS 上
+**硬件：**
+- 微控制器: ESP32-S3 (双核240MHz, PSRAM 8MB)
+- 音频传感器: INMP441 (I2S RX 16kHz PCM 16-bit)
+- 摄像头: OV2640 (JPEG 320x240)
+- 输出: MAX98357A + 3W扬声器 (I2S TX)
+- 控制: Servo FS5106R (PWM 50Hz)
+
+**主流程 (src/main.cpp):**
+
+```cpp
+setup() {
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  api_client.authenticate(DEVICE_ID);
+}
+
+loop() {
+  // WiFi重新连接
+  if (!WiFi.isConnected()) {
+    WiFi.reconnect();  // 指数退避
+  }
+  
+  // 在80% TTL时刷新令牌
+  if (api_client.tokenTTL() < 900 * 0.2) {
+    api_client.authenticate(DEVICE_ID);
+  }
+  
+  // 捕获音频 (500 ms)
+  audio_capture.capture(buffer, 500);
+  api_client.postAudio(buffer, "诊断语音");
+  
+  // 如果响应包含"activity_detected"
+  if (response.ai_label == "activity_detected") {
+    camera_capture.capture(jpeg_buffer);
+    api_client.postImage(jpeg_buffer, "分析照片");
+  }
+  
+  delay(2000);
+}
+```
+
+### 3. 可观测性堆栈
+
+**组件 (docker-compose.observability.yml):**
+
+| 服务 | 端口 | 职责 |
+|------|------|------|
+| Prometheus | 9090 | 抓取FastAPI指标@ :8000/metrics |
+| Alertmanager | 9093 | 告警评估和路由 |
+| Grafana | 3000 | 仪表板+告警规则 |
+
+**告警规则(Staging vs 生产):**
+
+| 告警 | Staging | 生产 | 操作 |
+|------|---------|------|------|
+| p95阶段延迟 | > 8s per 15m | > 6s per 10m | 警告 |
+| 音频降级比例 | > 15% in 10m | > 8% in 10m | 警告 |
+| 断路器打开 | 5m | 3m | 关键 |
+
+文件:
+- `docs/observability/prometheus_alert_rules.staging.yml`
+- `docs/observability/prometheus_alert_rules.production.yml`
+
+## 技术配置(环境变量)
+
+**.env文件**
 
 ```bash
-# 下载
-git clone https://github.com/joseangelalvarez/healthcare-device-platform AMEFA
-cd AMEFA
+# ── JWT安全 ──
+JWT_SECRET=<96-char-random-hex>
+JWT_PREVIOUS_SECRET=<96-char-random-hex>
+JWT_EXPIRES_SECONDS=900
 
-# 安装
-bash scripts/setup.sh
+# ── 网络 / CORS ──
+CORS_ALLOWED_ORIGINS=https://192.168.1.100
 
-# 运行
-bash start.sh
+# ── 速率限制 ──
+RATE_LIMIT_PER_MINUTE=60
+
+# ── 存储 ──
+STORAGE_PERSIST=false
+
+# ── 日志 ──
+LOG_LEVEL=INFO
+
+# ── AI服务 ──
+AI_LLM_ENABLED=false
+AI_LLM_MODEL=llama3.1:8b-instruct
+AI_LLM_API_URL=http://ollama:11434
+
+AI_TTS_ENABLED=false
+AI_STT_ENABLED=false
+AI_OCR_ENABLED=false
+
+# ── 可观测性 ──
+OTEL_ENABLED=true
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+
+# ── 重试和断路器 ──
+AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
+AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
 ```
 
-## 日常使用工具
+## 测试和验证
 
-**在 Windows 上，这些是您的主要工具：**
-
-| 文件 | 功能 |
-|------|------|
-| `start.bat` | 启动系统 |
-| `stop_backend.bat` | 停止系统 |
-| `restart_backend.bat` | 重启（如有故障） |
-| `start.bat logs` | 查看发生的情况 |
-
-只需**双击**您需要的。
-
-## 在 Android 上安装（可选）
-
-### 什么是 APK？
-**APK** 是 Android 应用程序的安装文件（类似于 Windows 上的 .exe）。
-它包含完整的应用程序：代码、图像和配置。
-
-### 应用程序如何工作
-
-**模式选择：**
-- 🎤 **音频模式** : 按录制 → 说 4 秒 → 获得响应
-- 🖼️ **图像模式** : 选择照片 → 提问 → 提交
-
-**连接流程：**
-1. 连接到运行后端的 WiFi
-2. 应用程序将咨询（音频/图像）发送到后端
-3. 后端处理并返回响应
-4. 应用程序显示文本响应
-5. 可选：将响应作为音频播放 (TTS)
-
-### ⚠️ 关键：配置后端地址
-
-应用现在提供 Settings 设置页面，不再需要修改代码。
-
-1. 在手机上打开 AMEFA。
-2. 点击 **Settings**。
-3. 配置主机、端口、HTTPS 和录音时长。
-4. 点击 **Save Settings**。
-
-如果尚未配置，应用会使用默认地址：`http://10.0.2.2:8000/`。
-
-### 选项 1：自动构建（推荐）
-
-AMEFA 包含自动生成 APK 的脚本：
+### 1. 单元测试 (backend/tests/)
 
 ```bash
-# 从项目根文件夹：
-scripts\build_android_apk.bat     # Windows
-scripts/build_android_apk.sh      # Linux/macOS
+python -m pytest backend/tests -v
+
+# 覆盖范围:
+# - test_api_contract.py: 请求/响应验证
+# - test_consult.py: 编排和预算
+# - test_input_validation.py: 解码和预压缩
 ```
 
-APK 将出现在：
-```
-android_client/app/build/outputs/apk/debug/app-debug.apk
-```
+### 2. 集成测试(无真实硬件)
 
-**前提条件：**
-- 已安装 Java 17
-- 已下载 Android SDK
-- （脚本自动下载其余部分）
-
-### 选项 2：手动构建（如果脚本失败）
-
-如果脚本不工作，请手动编译：
-
-**在 Windows 上：**
 ```bash
-cd android_client
-gradlew.bat assembleDebug
+bash scripts/test_integration.sh
+
+# 步骤:
+# 1. docker-compose up
+# 2. 等待 /health (timeout 60s)
+# 3. python scripts/simulate_device.py
+# 4. docker-compose down
 ```
 
-**在 Linux/macOS 上：**
+### 3. 性能调优
+
+**仪表板:** `docs/observability/grafana_consult_tuning_dashboard.json`
+
+**手册:** `docs/observability/promql_tuning_playbook.md`
+
+## 技术故障排除
+
+### JWT快速过期
+
+**诊断:**
+
 ```bash
-cd android_client
-./gradlew assembleDebug
+grep JWT_EXPIRES_SECONDS .env
+grep "401 Unauthorized" logs/backend.log
 ```
 
-APK 位置：
+**解决方案:**
+
+- 在ESP32上同步NTP
+- 增加`JWT_EXPIRES_SECONDS`
+- 验证`JWT_PREVIOUS_SECRET`部署
+
+### 断路器打开(LLM)
+
+**诊断:**
+
 ```
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-**故障排除：**
-- **"sdkmanager not found"**: 从 https://developer.android.com/studio/command-line 下载 Android SDK
-- **"java not found"**: 从 https://adoptium.net/ 安装 JDK 17
-- **Gradle 缓慢**: 首次构建很正常（5-10 分钟）
-
-### 在手机上安装
-
-**方法 1：通过 Android Debug Bridge**
-```bash
-# 在开发者模式下通过 USB 连接手机
-adb install android_client/app/build/outputs/apk/debug/app-debug.apk
+ai_circuit_breaker_events{service="llm", event="open"}
 ```
 
-**方法 2：手动（更简单）**
-1. 将 `app-debug.apk` 复制到您的手机
-2. 在手机上打开"文件"应用程序
-3. 找到并点击 APK 文件
-4. 确认安装
-5. 授予所需的权限
+**常见原因:**
 
-**注意：** 您的手机可能会警告未知来源。
-转到设置 > 安全并启用"未知应用程序"。
-## 快速安装 - 仅需 2 个步骤!
+- LLM超时过低: 增加`AI_LLM_TIMEOUT_SECONDS`
+- Ollama不可达: 验证连接性
+- 速率限制: 检查指数退避
 
-### 在 Windows 上 - 更简单!
+## 快速参考
 
-**第 1 步：安装所有内容**（仅一次）
-
-打开项目文件夹并找到:
-- 文件: `setup.bat`
-- 双击执行
-
-自动安装:
-- ✅ Python 3.9+
-- ✅ Docker Desktop
-- ✅ Git Bash
-- ✅ Java 17（用于 Android 开发）
-- ✅ 虚拟环境 (.venv)
-- ✅ 配置文件 (.env)
-
-**第 2 步：启动系统**
-
-找到文件:
-- 文件: `start.bat`
-- 双击执行
-
-完成！后端可在以下地址访问：`https://localhost`
-
-### 在 Linux/macOS 上
-
-**第 1 步：安装所有内容**（仅一次）
-```bash
-bash setup.sh
-```
-
-**第 2 步：启动系统**
-```bash
-bash start.sh
-```
-
-完成！后端可在以下地址访问：`https://localhost`
-
-## 日常使用命令
-
-**Windows（双击或终端）:**
-- `start.bat` - 启动后端
-- 或从终端:
-   ```
-   start.bat down    - 停止系统
-   start.bat restart - 重启系统
-   start.bat logs    - 实时查看日志
-   ```
-
-**Linux/macOS:**
-```bash
-bash start.sh logs    # 实时查看日志
-bash start.sh down    # 停止系统
-bash start.sh restart # 重启系统
-```
-### 使用应用
-
-1. 在手机上打开 AMEFA
-2. 选择模式：**音频**（麦克风）或**图像**（照片）
-3. **音频**：按"Record"按钮 → 说话 4 秒钟
-4. **图像**：选择照片 → 提问 → 提交
-5. 等待屏幕上的响应
-6. 可选地通过音频收听（点击扬声器图标）
-
-## 硬件设置（可选）
-
-如果您想使用物理设备：
-
-### 所需组件
-- 1x ESP32-S3（主板）
-- 1x INMP441 麦克风（语音录制）
-- 1x MAX98357A 放大器（音频响应）
-- 1x 3W 扬声器（音频输出）
-- 1x OV2640 摄像头（可选，用于照片）
-
-### 接线图
-
-**INMP441 麦克风：**
-```
-INMP441 VDD  → ESP32 3V3
-INMP441 GND  → ESP32 GND
-INMP441 WS   → ESP32 GPIO41
-INMP441 SCK  → ESP32 GPIO42
-INMP441 SD   → ESP32 GPIO40
-```
-
-**MAX98357A 放大器：**
-```
-MAX98357A VIN   → 5V
-MAX98357A GND   → GND
-MAX98357A BCLK  → ESP32 GPIO38
-MAX98357A LRC   → ESP32 GPIO39
-MAX98357A DIN   → ESP32 GPIO37
-扬声器 → MAX98357A 的 SPK+ 和 SPK-
-```
-
-## 第一次完整测试
-
-### 1. 后端工作
-```bash
-curl -k https://localhost/health
-# 应该响应：{"status":"ok"}
-```
-
-### 2. 连接 ESP32（如果您有）
-- 通过 USB 连接 ESP32
-- 打开 `esp32_firmware` 文件夹
-- 在 VS Code 中安装 PlatformIO 扩展
-- 编辑 `esp32_firmware/include/user_config.h`：
-  ```c
-  #define WIFI_SSID "your_wifi"
-  #define WIFI_PASSWORD "your_password"
-  #define BACKEND_BASE_URL "https://your_ip:8000"
-  ```
-- 点击 Build → Upload
-
-### 3. 进行咨询
-- 按下 ESP32 上的按钮
-- 对着麦克风说话
-- 等待响应
-
-## 常见问题
-
-| 问题 | 解决方案 |
-|------|---------|
-| "端口 80/443 被占用" | 另一个程序在使用。关闭 Docker 或 IIS |
-| "无法连接到后端" | 检查后端是否正在运行（`start.bat`） |
-| "扬声器无声音" | 检查 MAX98357A 连接 |
-| "首次运行缓慢" | 正常 - 下载 AI 组件（5-10 分钟） |
-
-## 安全提示
-
-⚠️ **AMEFA 有帮助但不能替代专业医生。**
-
-紧急情况下，请拨打救护车：**120 或您当地的紧急号码。**
-
-## 获得帮助
-
-1. 查看日志：`start.bat logs`
-2. 查看文档：`docs/` 文件夹
-3. 在 GitHub 上打开"Issue"描述您的问题
-4. 联系您所在机构的技术团队
-
-## 许可
-
-AMEFA 是 MIT 许可证下的开源软件。
-您可以自由使用、修改和分发。
-
-## 下一步
-
-现在运行：
-```text
-setup.bat   # Windows，只需一次
-start.bat   # Windows，启动后端
-```
-
-或者在 Linux/macOS 上：
-```bash
-bash setup.sh
-bash start.sh
-```
-
-并在浏览器中打开：**https://localhost/health**
-
-您的系统已准备好！🎉
+- 代码: `backend/app/main.py`
+- 配置: `.env.example`
+- 测试: `backend/tests/`
+- 指标: `backend/observability/metrics.py`

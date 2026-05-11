@@ -1,344 +1,238 @@
-# AMEFA - Familien-Medizinischer Assistent
+﻿# AMEFA (Familien-Medizinischer Assistent) — Technische Dokumentation
 
-## Was ist AMEFA?
+## Architektur-Ubersicht
 
-AMEFA ist ein intelligentes medizinisches Beratungssystem bestehend aus:
-- 🖥️ **Backend**: Server, der medizinische Anfragen verarbeitet (läuft auf PC/Server)
-- 📱 **Client-Gerät**: ESP32 (Hardware) oder Android-Telefon (App)
-- 📡 **Verbindung**: Kommunizieren über lokales WiFi oder mit entferntem Server (VPN/sicheres Internet)
+AMEFA ist eine intelligente medizinische Beratungsplattform, die verbindet:
 
-⚠️ **Wichtiger Hinweis zum Internet** :
-- **Erstmalige Einrichtung**: JA, Internet erforderlich zum Herunterladen von Docker, KI-Modellen, etc.
-- **Täglicher Betrieb im lokalen Netzwerk**: NEIN, kein externes Internet erforderlich.
-- **Täglicher Betrieb mit entferntem Server**: JA, Internet oder VPN zwischen Client und Backend erforderlich.
+- **Edge-Gerate** (ESP32-CAM oder Android-Clients)
+- **FastAPI-Backend** (Audio/Bild-Verarbeitung, OCR, LLM, TTS)
+- **Observability-Stack** (Prometheus, Alertmanager, Grafana)
+- **Docker-Infrastruktur** (Docker Compose mit Profilen)
 
-Sie können:
-- 🗣️ **Sprechen** Sie über Ihre Symptome
-- 📸 **Fotografieren** Sie Hauterkrankungen, Medikamente oder Rezepte
-- 👂 **Hören** Sie medizinische Empfehlungen
+## Hauptkomponenten
 
-Alles **privat, sicher und lokal vernetzt**.
+### 1. FastAPI-Backend (backend/)
 
-## Funktionen
+**Sicherheits-Stack:**
+- JWT HS256 (python-jose 3.3.0): TTL 900s, Schlusselrotation mit `JWT_PREVIOUS_SECRET`
+- Rate Limiting: 60 req/min global (slowapi), 20 req/min auf `/auth/token`
+- CORS validiert gegen `CORS_ALLOWED_ORIGINS`
+- Pydantic v2-Validierung: `extra="forbid"`, `str_strip_whitespace=True`
 
-✅ **Sprachberatung** - Sprechen Sie natürlich  
-✅ **Bildberatung** - Zeigen Sie Ihre Symptome  
-✅ **Sprachantwort** - Hören Sie Empfehlungen  
-✅ **Privat** - Ihre Daten laufen über kontrollierte Netzpfade (LAN/VPN/HTTPS)  
-✅ **Flexible Topologie** - Lokales Backend oder entferntes Backend
-✅ **24/7 Verfügbar** - Immer bereit, wenn Backend läuft  
+**Hauptrouten (app/routers/):**
 
-## Schnellinstallation (Keine Technischen Kenntnisse)
+| Route | Methode | Eingabe | Ausgabe | Notizen |
+|-------|---------|---------|---------|---------|
+| `/health` | GET | — | `{"status":"ok"}` | Ohne Auth |
+| `/auth/token` | POST | device_id | access_token | Device-ID Header erforderlich |
+| `/consult/audio` | POST | base64 PCM + prompt | ConsultResult | STT→RAG→LLM→TTS Fluss |
+| `/consult/image` | POST | base64 JPEG + prompt | ConsultResult | OCR→RAG→LLM→TTS Fluss |
 
-### Auf Windows
+**Services (app/services/):**
 
-1. **Projekt herunterladen**
-   - Fragen Sie Ihren technischen Kontakt nach `AMEFA.zip`
-   - Oder laden Sie von GitHub als ZIP herunter
+| Service | Verantwortung | Fluss |
+|---------|-----------------|-------|
+| input_validation.py | Base64 dekodieren, MIME-Validierung, Vorkompression | Validierung → Dekoding → Speicherung |
+| audio_processor.py | PCM → WAV, Energie-Normalisierung | Validierung → Vorbereitung |
+| stt_service.py | Speech-to-Text (OpenAI Whisper Fallback) | Audio-Bytes → Transkription |
+| ocr_service.py | Tesseract + Fallback-Kette | Bild → Text |
+| rag_service.py | Vektorielle Dokumentensuche (Stub) | Anfrage → relevante Dokumente |
+| llm_service.py | Antworterzeugung (LLaMA via ollama/vLLM + Fallback) | Kontext → Antworttext |
+| tts_service.py | Sprachsynthese (MusicGen / TTS HTTP) | Text → Audio WAV |
+| guardrails_service.py | Notfall-Erkennung, Flagging | Antwort → Dringlichkeitsstufe |
+| consult_service.py | Haupt-Orchestrator | Audio/Bild → ConsultResult |
 
-2. **Auf Ihrem PC extrahieren**
-   - Rechtsklick → Alles extrahieren
-   - Wählen Sie einen Ordner (z.B. `C:\AMEFA`)
+**Budgets und Degradation:**
 
-3. **Installation ausführen**
-   - Öffnen Sie den extrahierten Ordner
-   - Suchen Sie den `scripts`-Ordner
-   - Doppelklicken Sie auf `setup.bat`
-   - Warten Sie bis zum Ende
+Jede Stufe hat ein Latenz-Budget und kann sich degradieren:
 
-4. **System starten**
-   - Doppelklicken Sie auf `start.bat`
-   - Warten Sie 1-2 Minuten
+```python
+_STAGE_BUDGETS = {
+    "stt": 15,       # Sekunden
+    "ocr": 8,
+    "rag": 5,
+    "llm": 20,
+    "tts": 10,
+    "overall": 60
+}
+```
 
-5. **Überprüfen, ob es funktioniert**
-   - Öffnen Sie Browser: `https://localhost/health`
-   - Wenn Sie `{"status":"ok"}` sehen, ist es richtig ✅
+**Prometheus-Metriken:**
 
-### Auf Linux/macOS
+- `ai_stage_duration_seconds` (histogram): Latenz pro Stufe
+- `ai_consult_degraded_total` (counter): Abfragen mit ubersprungenen Stufen
+- `ai_circuit_breaker_events` (counter): Circuit-Breaker-Ereignisse
+- `ai_input_size` (histogram): Eingabe-Bytes (Audio/Bild)
+
+### 2. ESP32-Gerat (esp32_firmware/)
+
+**Hardware:**
+- Mikro: ESP32-S3 (Dual-Core 240MHz, PSRAM 8MB)
+- Audio-Sensor: INMP441 (I2S RX 16kHz PCM 16-bit)
+- Kamera: OV2640 (JPEG 320x240)
+- Ausgabe: MAX98357A + 3W-Lautsprecher (I2S TX)
+- Steuerung: Servo FS5106R (PWM 50Hz)
+
+**Hauptfluss (src/main.cpp):**
+
+```cpp
+setup() {
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  api_client.authenticate(DEVICE_ID);
+}
+
+loop() {
+  // WiFi-Wiederverbindung
+  if (!WiFi.isConnected()) {
+    WiFi.reconnect();  // mit exponentiellem Backoff
+  }
+  
+  // Token aktualisieren bei 80% TTL
+  if (api_client.tokenTTL() < 900 * 0.2) {
+    api_client.authenticate(DEVICE_ID);
+  }
+  
+  // Audio-Erfassung (500 ms)
+  audio_capture.capture(buffer, 500);
+  api_client.postAudio(buffer, "diagnostische Sprache");
+  
+  // Wenn Antwort "activity_detected" enthalt
+  if (response.ai_label == "activity_detected") {
+    camera_capture.capture(jpeg_buffer);
+    api_client.postImage(jpeg_buffer, "Foto analysieren");
+  }
+  
+  delay(2000);
+}
+```
+
+### 3. Observability-Stack
+
+**Komponenten (docker-compose.observability.yml):**
+
+| Service | Port | Verantwortung |
+|---------|------|-----------------|
+| Prometheus | 9090 | Scraping FastAPI-Metriken @ :8000/metrics |
+| Alertmanager | 9093 | Benachrichtigungsbewertung und -weiterleitung |
+| Grafana | 3000 | Dashboards + Warnregeln |
+
+**Warnregeln (Staging vs Produktion):**
+
+| Warnung | Staging | Produktion | Aktion |
+|---------|---------|------------|--------|
+| p95 Latenz-Stufe | > 8s fur 15m | > 6s fur 10m | Warnung |
+| Audio-Degradation | > 15% in 10m | > 8% in 10m | Warnung |
+| Circuit Breaker offen | fur 5m | fur 3m | Kritisch |
+
+Dateien:
+- `docs/observability/prometheus_alert_rules.staging.yml`
+- `docs/observability/prometheus_alert_rules.production.yml`
+
+## Technische Konfiguration (Umgebungsvariablen)
+
+**.env-Datei**
 
 ```bash
-# Herunterladen
-git clone https://github.com/joseangelalvarez/healthcare-device-platform AMEFA
-cd AMEFA
+# ── JWT-Sicherheit ──
+JWT_SECRET=<96-zeichen-zufallshex>
+JWT_PREVIOUS_SECRET=<96-zeichen-zufallshex>
+JWT_EXPIRES_SECONDS=900
 
-# Installieren
-bash scripts/setup.sh
+# ── Netzwerk / CORS ──
+CORS_ALLOWED_ORIGINS=https://192.168.1.100
 
-# Ausführen
-bash scripts/start.sh
+# ── Rate Limiting ──
+RATE_LIMIT_PER_MINUTE=60
+
+# ── Speicherung ──
+STORAGE_PERSIST=false
+
+# ── Protokollierung ──
+LOG_LEVEL=INFO
+
+# ── KI-Dienste ──
+AI_LLM_ENABLED=false
+AI_LLM_MODEL=llama3.1:8b-instruct
+AI_LLM_API_URL=http://ollama:11434
+
+AI_TTS_ENABLED=false
+AI_STT_ENABLED=false
+AI_OCR_ENABLED=false
+
+# ── Observability ──
+OTEL_ENABLED=true
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+
+# ── Retry und Circuit Breaker ──
+AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
+AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
 ```
 
-## Tägliche Verwendungswerkzeuge
+## Tests und Validierung
 
-**Auf Windows sind dies Ihre Hauptwerkzeuge:**
-
-| Datei | Funktion |
-|-------|----------|
-| `start.bat` | System starten |
-| `stop_backend.bat` | System stoppen |
-| `restart_backend.bat` | Neustart bei Fehlern |
-| `start.bat logs` | Sehen Sie was passiert |
-
-Einfach **doppelklicken** auf die, die Sie benötigen.
-
-## Auf Android installieren (Optional)
-
-### Was ist eine APK?
-Eine **APK** ist die Installationsdatei für Android-Apps (wie .exe unter Windows).
-Sie enthält die vollständige Anwendung: Code, Bilder und Konfiguration.
-
-### So Funktioniert die App
-
-**Modusauswahl :**
-- 🎤 **Audio-Modus** : Aufzeichnung starten → 4 Sekunden sprechen → Antwort erhalten
-- 🖼️ **Bild-Modus** : Foto auswählen → Frage stellen → absenden
-
-**Verbindungsfluss :**
-1. Verbinden Sie sich mit dem WiFi, auf dem das Backend ausgeführt wird
-2. Die App sendet die Konsultation (Audio/Bild) an das Backend
-3. Das Backend verarbeitet und gibt Antwort zurück
-4. Die App zeigt die Antwort an
-5. Optional: Antwort als Audio abspielen (TTS)
-
-### ⚠️ KRITISCH: Backend-Adresse Konfigurieren
-
-Die App hat jetzt einen Einstellungsbildschirm, daher ist keine Code-Bearbeitung mehr nötig.
-
-1. Öffnen Sie AMEFA auf Ihrem Telefon.
-2. Tippen Sie auf **Settings**.
-3. Konfigurieren Sie Host, Port, HTTPS und Aufnahmedauer.
-4. Tippen Sie auf **Save Settings**.
-
-Wenn noch nichts konfiguriert ist, verwendet die App standardmäßig: `http://10.0.2.2:8000/`.
-
-### Option 1: Automatischer Build (Empfohlen)
-
-AMEFA enthält ein Skript zur automatischen Generierung der APK:
+### 1. Unit Tests (backend/tests/)
 
 ```bash
-# Aus dem Projekt-Root-Ordner:
-scripts\build_android_apk.bat     # Windows
-scripts/build_android_apk.sh      # Linux/macOS
+python -m pytest backend/tests -v
+
+# Abdeckung:
+# - test_api_contract.py: Request/Response-Validierung
+# - test_consult.py: Orchestrierung und Budgets
+# - test_input_validation.py: Dekodierung und Vorkompression
 ```
 
-Die APK erscheint in:
-```
-android_client/app/build/outputs/apk/debug/app-debug.apk
-```
+### 2. Integrationstests (keine echte Hardware)
 
-**Voraussetzungen:**
-- Java 17 installiert
-- Android SDK heruntergeladen
-- (Das Skript lädt den Rest automatisch herunter)
-
-### Option 2: Manueller Build (Falls das Skript fehlschlägt)
-
-Wenn das Skript nicht funktioniert, kompilieren Sie manuell:
-
-**Unter Windows:**
 ```bash
-cd android_client
-gradlew.bat assembleDebug
+bash scripts/test_integration.sh
+
+# Schritte:
+# 1. docker-compose up
+# 2. Warte auf /health (Timeout 60s)
+# 3. python scripts/simulate_device.py
+# 4. docker-compose down
 ```
 
-**Unter Linux/macOS:**
+### 3. Leistungsoptimierung
+
+**Dashboard:** `docs/observability/grafana_consult_tuning_dashboard.json`
+
+**Playbook:** `docs/observability/promql_tuning_playbook.md`
+
+## Technische Fehlerbehebung
+
+### JWT Verfällt Schnell
+
+**Diagnose:**
+
 ```bash
-cd android_client
+grep JWT_EXPIRES_SECONDS .env
+grep "401 Unauthorized" logs/backend.log
 ```
 
-APK-Ort:
+**Losung:**
+
+- NTP auf ESP32 synchronisieren
+- `JWT_EXPIRES_SECONDS` erhohen
+- Deployment von `JWT_PREVIOUS_SECRET` uberprüfen
+
+### Circuit Breaker Offen (LLM)
+
+**Diagnose:**
+
 ```
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-**Fehlerbehebung:**
-- **"sdkmanager not found"**: Laden Sie Android SDK von https://developer.android.com/studio/command-line herunter
-- **"java not found"**: Installieren Sie JDK 17 von https://adoptium.net/
-- **Gradle langsam**: Normal beim ersten Build (5-10 Minuten)
-
-### Installation auf dem Telefon
-
-**Methode 1: Über Android Debug Bridge**
-```bash
-# Telefon über USB im Entwicklermodus verbinden
-adb install android_client/app/build/outputs/apk/debug/app-debug.apk
+ai_circuit_breaker_events{service="llm", event="open"}
 ```
 
-**Methode 2: Manuell (Einfacher)**
-1. Kopieren Sie `app-debug.apk` auf Ihr Telefon
-2. Öffnen Sie die Dateien-App auf dem Telefon
-3. Suchen Sie die APK-Datei und tippen Sie darauf
-4. Bestätigen Sie die Installation
-5. Gewähren Sie angeforderte Berechtigungen
+**Häufige Ursachen:**
 
-**Hinweis:** Ihr Telefon kann vor unbekannten Quellen warnen.
-Gehen Sie zu Einstellungen > Sicherheit und aktivieren Sie "Unbekannte Apps".
+- LLM-Timeout zu niedrig: `AI_LLM_TIMEOUT_SECONDS` erhohen
+- Ollama nicht erreichbar: Konnektivitat überprüfen
+- Rate Limit: exponentiellen Backoff überprüfen
 
-## Schnelle Installation - Nur 2 Schritte!
+## Kurzreferenzen
 
-### Unter Windows - Noch einfacher!
-
-**Schritt 1: Alles installieren** (nur einmal)
-
-Öffnen Sie den Projektordner und finden Sie:
-- Datei: `setup.bat`
-- Doppelklick zum Ausführen
-
-Installiert automatisch:
-- ✅ Python 3.9+
-- ✅ Docker Desktop
-- ✅ Git Bash
-- ✅ Java 17 (für Android-Entwicklung)
-- ✅ Virtuelle Umgebung (.venv)
-- ✅ Konfigurationsdatei (.env)
-
-**Schritt 2: System starten**
-
-Finden Sie die Datei:
-- Datei: `start.bat`
-- Doppelklick zum Ausführen
-
-Fertig! Backend verfügbar unter: `https://localhost`
-
-### Unter Linux/macOS
-
-**Schritt 1: Alles installieren** (nur einmal)
-```bash
-bash setup.sh
-```
-
-**Schritt 2: System starten**
-```bash
-bash start.sh
-```
-
-Fertig! Backend verfügbar unter: `https://localhost`
-
-## Tägliche Befehle
-
-**Windows (Doppelklick oder Terminal):**
-- `start.bat` - Backend starten
-- Oder im Terminal:
-   ```
-   start.bat down    - System stoppen
-   start.bat restart - System neu starten
-   start.bat logs    - Live-Logs anzeigen
-   ```
-
-**Linux/macOS:**
-```bash
-bash start.sh logs    # Live-Logs anzeigen
-bash start.sh down    # System stoppen
-bash start.sh restart # System neu starten
-```
-
-### App verwenden
-
-1. Öffnen Sie AMEFA auf Ihrem Telefon
-2. Wählen Sie Modus: **Audio** (Mikrofon) oder **Bild** (Foto)
-3. **Audio**: Drücken Sie "Record" → sprechen Sie 4 Sekunden
-4. **Bild**: Wählen Sie Foto → stellen Sie Frage → senden Sie
-5. Warten Sie auf Antwort auf dem Bildschirm
-6. Optional über Audio anhören (Lautsprechersymbol drücken)
-
-## Hardware-Setup (Optional)
-
-Wenn Sie das physische Gerät verwenden möchten:
-
-### Erforderliche Komponenten
-- 1x ESP32-S3 (Hauptplatine)
-- 1x INMP441-Mikrofon (Sprachaufzeichnung)
-- 1x MAX98357A-Verstärker (Audioantworten)
-- 1x 3W-Lautsprecher (Audioausgabe)
-- 1x OV2640-Kamera (optional, für Fotos)
-
-### Verdrahtungsdiagramm
-
-**Mikrofon INMP441:**
-```
-INMP441 VDD  → ESP32 3V3
-INMP441 GND  → ESP32 GND
-INMP441 WS   → ESP32 GPIO41
-INMP441 SCK  → ESP32 GPIO42
-INMP441 SD   → ESP32 GPIO40
-```
-
-**Verstärker MAX98357A:**
-```
-MAX98357A VIN   → 5V
-MAX98357A GND   → GND
-MAX98357A BCLK  → ESP32 GPIO38
-MAX98357A LRC   → ESP32 GPIO39
-MAX98357A DIN   → ESP32 GPIO37
-Lautsprecher → SPK+ und SPK- des MAX98357A
-```
-
-## Erste vollständige Prüfung
-
-### 1. Backend funktioniert
-```bash
-curl -k https://localhost/health
-# Sollte antworten: {"status":"ok"}
-```
-
-### 2. ESP32 verbinden (falls vorhanden)
-- Verbinden Sie ESP32 über USB
-- Öffnen Sie den Ordner `esp32_firmware`
-- Installieren Sie PlatformIO-Erweiterung in VS Code
-- Bearbeiten Sie `esp32_firmware/include/user_config.h`:
-  ```c
-  #define WIFI_SSID "ihr_wifi"
-  #define WIFI_PASSWORD "ihr_passwort"
-  #define BACKEND_BASE_URL "https://ihre_ip:8000"
-  ```
-- Klicken Sie Build → Upload
-
-### 3. Beratung durchführen
-- Drücken Sie den Button auf ESP32
-- Sprechen Sie in das Mikrofon
-- Warten Sie auf Antwort
-
-## Häufige Probleme
-
-| Problem | Lösung |
-|---------|--------|
-| "Ports 80/443 in Gebrauch" | Ein anderes Programm nutzt sie. Schließen Sie Docker oder IIS |
-| "Kann sich nicht mit Backend verbinden" | Überprüfen Sie, dass Backend läuft (`start.bat`) |
-| "Kein Sound vom Lautsprecher" | Überprüfen Sie MAX98357A-Verbindungen |
-| "Erste Ausführung langsam" | Normal - Herunterladen von KI-Komponenten (5-10 Min) |
-
-## Sicherheitshinweis
-
-⚠️ **AMEFA hilft aber ersetzt KEINE professionellen Ärzte.**
-
-Im Notfall Ambulanz rufen: **112 oder Ihre lokale Notfallnummer.**
-
-## Hilfe erhalten
-
-1. Lesen Sie die Protokolle: `start.bat logs`
-2. Überprüfen Sie die Dokumentation: `docs/`-Ordner
-3. Öffnen Sie ein "Issue" auf GitHub, um Ihr Problem zu beschreiben
-4. Kontaktieren Sie das technische Team Ihrer Institution
-
-## Lizenz
-
-AMEFA ist Open-Source-Software unter MIT-Lizenz.
-Sie können es frei verwenden, ändern und verteilen.
-
-## Nächster Schritt
-
-Führen Sie nun aus:
-```text
-setup.bat   # Windows, nur einmal
-start.bat   # Windows, Backend starten
-```
-
-Oder unter Linux/macOS:
-```bash
-bash setup.sh
-bash start.sh
-```
-
-Und öffnen Sie in Ihrem Browser: **https://localhost/health**
-
-Ihr System ist bereit! 🎉
+- Code: `backend/app/main.py`
+- Konfiguration: `.env.example`
+- Tests: `backend/tests/`
+- Metriken: `backend/observability/metrics.py`

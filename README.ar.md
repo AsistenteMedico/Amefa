@@ -1,343 +1,231 @@
-# AMEFA - مساعد الطب الأسري
+﻿# AMEFA (مساعد طبي عائلي) — التوثيق التقني
 
-## ما هو AMEFA؟
+## نظرة عامة على الهندسة المعمارية
 
-AMEFA هو نظام استشارة طبية ذكي يتكون من:
-- 🖥️ **الخادم الخلفي**: يعالج الاستشارات الطبية (يعمل على كمبيوتر/خادم)
-- 📱 **جهاز العميل**: ESP32 (أجهزة) أو هاتف Android (تطبيق)
-- 📡 **الاتصال**: يتواصلان عبر WiFi محلي أو مع خادم بعيد (VPN/إنترنت آمن)
+AMEFA هي منصة استشارة طبية ذكية تربط:
 
-⚠️ **ملاحظة مهمة حول الإنترنت** :
-- **الإعداد الأولي (المرة الأولى)**: نعم، يتطلب إنترنت لتنزيل Docker وأنماط الذكاء الاصطناعي وما إلى ذلك.
-- **الاستخدام اليومي على شبكة محلية**: لا، لا يلزم إنترنت خارجي.
-- **الاستخدام اليومي مع خادم بعيد**: نعم، يلزم إنترنت أو VPN بين العميل والخادم الخلفي.
+- **أجهزة Edge** (ESP32-CAM أو عملاء Android)
+- **FastAPI Backend** (معالجة الصوت والصور وOCR وLLM وTTS)
+- **مكدس المراقبة** (Prometheus و Alertmanager و Grafana)
+- **البنية التحتية لـ Docker** (Docker Compose مع الملفات الشخصية)
 
-يمكنك:
-- 🗣️ **الحديث** عن أعراضك
-- 📸 **التقط صورًا** لحالات الجلد أو الأدوية أو الوصفات الطبية
-- 👂 **استمع** إلى التوصيات الطبية
+## المكونات الرئيسية
 
-كل شيء **خاص وآمن وفي شبكة محلية**.
+### 1. FastAPI Backend (backend/)
 
-## الميزات
+**مكدس الأمان:**
+- JWT HS256 (python-jose 3.3.0): TTL 900s، تدوير المفتاح باستخدام `JWT_PREVIOUS_SECRET`
+- تحديد السرعة: 60 req/min عام (slowapi)، 20 req/min على `/auth/token`
+- التحقق من CORS مقابل `CORS_ALLOWED_ORIGINS`
+- التحقق من Pydantic v2: `extra="forbid"`، `str_strip_whitespace=True`
 
-✅ **استشارة بالصوت** - تحدث بشكل طبيعي  
-✅ **استشارة بالصورة** - أظهر أعراضك  
-✅ **الرد الصوتي** - استمع للتوصيات  
-✅ **خاص** - بياناتك تمر عبر مسارات شبكة مضبوطة (LAN/VPN/HTTPS)  
-✅ **بنية مرنة** - خادم خلفي محلي أو خادم خلفي بعيد
-✅ **متاح 24/7** - جاهز دائمًا بينما يعمل الخادم الخلفي  
+**المسارات الرئيسية (app/routers/):**
 
-## التثبيت السريع (بدون خبرة تقنية)
+| مسار | طريقة | الإدخال | الإخراج | الملاحظات |
+|------|------|--------|---------|-----------|
+| `/health` | GET | — | `{"status":"ok"}` | بدون مصادقة |
+| `/auth/token` | POST | device_id | access_token | Device-ID header مطلوب |
+| `/consult/audio` | POST | base64 PCM + prompt | ConsultResult | تدفق STT→RAG→LLM→TTS |
+| `/consult/image` | POST | base64 JPEG + prompt | ConsultResult | تدفق OCR→RAG→LLM→TTS |
 
-### على Windows
+**الخدمات (app/services/):**
 
-1. **تنزيل المشروع**
-   - اطلب `AMEFA.zip` من جهة اتصالك التقنية
-   - أو قم بتنزيله من GitHub كـ ZIP
+| الخدمة | المسؤولية | التدفق |
+|--------|-----------|--------|
+| input_validation.py | فك تشفير base64، التحقق من MIME، الضغط المسبق | التحقق → فك التشفير → التخزين |
+| audio_processor.py | PCM → WAV، تطبيع الطاقة | التحقق → المعالجة المسبقة |
+| stt_service.py | التحويل الكلام إلى نص (OpenAI Whisper fallback) | بايتات الصوت → النسخ |
+| ocr_service.py | Tesseract + سلسلة fallback | الصورة → النص |
+| rag_service.py | البحث المتجه في المستندات (stub) | الاستعلام → المستندات ذات الصلة |
+| llm_service.py | توليد الرد (LLaMA عبر ollama/vLLM + fallback) | السياق → نص الرد |
+| tts_service.py | تخليق الكلام (MusicGen / TTS HTTP) | النص → صوت WAV |
+| guardrails_service.py | اكتشاف الطوارئ والوضع العلم | الرد → urgency_level |
+| consult_service.py | المنسق الرئيسي | الصوت/الصورة → ConsultResult |
 
-2. **استخرج على جهازك**
-   - انقر بزر الماوس الأيمن → استخراج الكل
-   - اختر مجلد (مثل: `C:\AMEFA`)
+**الميزانيات والتدهور:**
 
-3. **تشغيل التثبيت**
-   - افتح المجلد المستخرج
-   - ابحث عن مجلد `scripts`
-   - انقر نقرًا مزدوجًا على `setup.bat`
-   - انتظر حتى ينتهي
+لكل مرحلة ميزانية زمن انتظار وقد تتدهور:
 
-4. **ابدأ النظام**
-   - انقر نقرًا مزدوجًا على `start.bat`
-   - انتظر 1-2 دقيقة
+```python
+_STAGE_BUDGETS = {
+    "stt": 15,       # ثانية
+    "ocr": 8,
+    "rag": 5,
+    "llm": 20,
+    "tts": 10,
+    "overall": 60
+}
+```
 
-5. **التحقق من أنه يعمل**
-   - افتح المتصفح: `https://localhost/health`
-   - إذا رأيت `{"status":"ok"}`، فهو جيد ✅
+### 2. جهاز ESP32 (esp32_firmware/)
 
-### على Linux/macOS
+**الأجهزة:**
+- مايكرو: ESP32-S3 (ثنائي النواة 240MHz، PSRAM 8MB)
+- مستشعر الصوت: INMP441 (I2S RX 16kHz PCM 16-bit)
+- الكاميرا: OV2640 (JPEG 320x240)
+- الإخراج: MAX98357A + مكبر صوت 3W (I2S TX)
+- التحكم: Servo FS5106R (PWM 50Hz)
+
+**التدفق الرئيسي (src/main.cpp):**
+
+```cpp
+setup() {
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  api_client.authenticate(DEVICE_ID);
+}
+
+loop() {
+  // إعادة الاتصال بـ WiFi
+  if (!WiFi.isConnected()) {
+    WiFi.reconnect();  // مع الانحدار الأسي
+  }
+  
+  // تحديث الرمز بنسبة 80٪ من TTL
+  if (api_client.tokenTTL() < 900 * 0.2) {
+    api_client.authenticate(DEVICE_ID);
+  }
+  
+  // التقاط الصوت (500 ms)
+  audio_capture.capture(buffer, 500);
+  api_client.postAudio(buffer, "كلام تشخيصي");
+  
+  // إذا كان الرد يحتوي على "activity_detected"
+  if (response.ai_label == "activity_detected") {
+    camera_capture.capture(jpeg_buffer);
+    api_client.postImage(jpeg_buffer, "تحليل الصورة");
+  }
+  
+  delay(2000);
+}
+```
+
+### 3. مكدس المراقبة
+
+**المكونات (docker-compose.observability.yml):**
+
+| الخدمة | المنفذ | المسؤولية |
+|--------|--------|-----------|
+| Prometheus | 9090 | كشط مقاييس FastAPI @ :8000/metrics |
+| Alertmanager | 9093 | تقييم التنبيهات والتوجيه |
+| Grafana | 3000 | لوحات المعلومات + قواعد التنبيهات |
+
+**قواعد التنبيهات (الاختبار مقابل الإنتاج):**
+
+| تنبيه | الاختبار | الإنتاج | الإجراء |
+|-------|---------|---------|--------|
+| زمن انتظار المرحلة p95 | > 8s لمدة 15m | > 6s لمدة 10m | تحذير |
+| نسبة تدهور الصوت | > 15% في 10m | > 8% في 10m | تحذير |
+| قاطع الدائرة مفتوح | لمدة 5m | لمدة 3m | حرج |
+
+الملفات:
+- `docs/observability/prometheus_alert_rules.staging.yml`
+- `docs/observability/prometheus_alert_rules.production.yml`
+
+## التكوين التقني (متغيرات البيئة)
+
+**.env ملف**
 
 ```bash
-# تنزيل
-git clone https://github.com/joseangelalvarez/healthcare-device-platform AMEFA
-cd AMEFA
+# ── أمان JWT ──
+JWT_SECRET=<96-char-random-hex>
+JWT_PREVIOUS_SECRET=<96-char-random-hex>
+JWT_EXPIRES_SECONDS=900
 
-# تثبيت
-bash scripts/setup.sh
+# ── الشبكة / CORS ──
+CORS_ALLOWED_ORIGINS=https://192.168.1.100
 
-# تشغيل
-bash start.sh
+# ── تحديد السرعة ──
+RATE_LIMIT_PER_MINUTE=60
+
+# ── التخزين ──
+STORAGE_PERSIST=false
+
+# ── تسجيل ──
+LOG_LEVEL=INFO
+
+# ── خدمات الذكاء الاصطناعي ──
+AI_LLM_ENABLED=false
+AI_LLM_MODEL=llama3.1:8b-instruct
+AI_LLM_API_URL=http://ollama:11434
+
+AI_TTS_ENABLED=false
+AI_STT_ENABLED=false
+AI_OCR_ENABLED=false
+
+# ── المراقبة ──
+OTEL_ENABLED=true
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+
+# ── إعادة المحاولة وقاطع الدائرة ──
+AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
+AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
 ```
 
-## أدوات الاستخدام اليومي
+## الاختبار والتحقق
 
-**على Windows، هذه هي أدواتك الرئيسية:**
-
-| الملف | الوظيفة |
-|------|---------|
-| `start.bat` | ابدأ النظام |
-| `stop_backend.bat` | أوقف النظام |
-| `restart_backend.bat` | أعد التشغيل إذا حدث خطأ |
-| `start.bat logs` | شاهد ما يحدث |
-
-ما عليك سوى **النقر نقرًا مزدوجًا** على ما تحتاجه.
-
-## التثبيت على Android (اختياري)
-
-### ما هو APK؟
-**APK** هو ملف التثبيت لتطبيقات Android (مثل .exe على Windows).
-يحتوي على التطبيق الكامل: الكود والصور والإعدادات.
-
-### كيفية عمل التطبيق
-
-**اختيار الوضع :**
-- 🎤 **وضع الصوت** : اضغط التسجيل → تحدث 4 ثوان → احصل على رد
-- 🖼️ **وضع الصورة** : اختر صورة → اسأل سؤال → أرسل
-
-**تدفق الاتصال :**
-1. اتصل بشبكة WiFi حيث يعمل الخادم الخلفي
-2. يرسل التطبيق الاستشارة (صوت/صورة) إلى الخادم
-3. يعالج الخادم ويعيد الرد
-4. يعرض التطبيق الرد النصي
-5. اختياري: تشغيل الرد كصوت (TTS)
-
-### ⚠️ حرج: قم بتكوين عنوان الخادم
-
-يتضمن التطبيق الآن شاشة Settings، لذلك لا حاجة لتعديل الكود.
-
-1. افتح AMEFA على هاتفك.
-2. اضغط على **Settings**.
-3. اضبط المضيف والمنفذ وHTTPS ومدة التسجيل.
-4. اضغط **Save Settings**.
-
-إذا لم يتم حفظ أي إعدادات بعد، يستخدم التطبيق العنوان الافتراضي: `http://10.0.2.2:8000/`.
-
-### الخيار 1: البناء التلقائي (موصى به)
-
-يتضمن AMEFA نص برمجي لإنشاء APK تلقائيًا:
+### 1. اختبارات الوحدة (backend/tests/)
 
 ```bash
-# من مجلد جذر المشروع:
-scripts\build_android_apk.bat     # Windows
-scripts/build_android_apk.sh      # Linux/macOS
+python -m pytest backend/tests -v
+
+# التغطية:
+# - test_api_contract.py: التحقق من الطلب/الرد
+# - test_consult.py: التنسيق والميزانيات
+# - test_input_validation.py: فك التشفير والضغط المسبق
 ```
 
-سيظهر APK في:
-```
-android_client/app/build/outputs/apk/debug/app-debug.apk
-```
+### 2. اختبارات التكامل (بدون أجهزة حقيقية)
 
-**المتطلبات الأساسية:**
-- Java 17 مثبت
-- Android SDK تم تنزيله
-- (يقوم النص بتنزيل الباقي تلقائيًا)
-
-### الخيار 2: البناء اليدوي (إذا فشل النص)
-
-إذا فشل النص، قم بالترجمة يدويًا:
-
-**على Windows:**
 ```bash
-cd android_client
-gradlew.bat assembleDebug
+bash scripts/test_integration.sh
+
+# الخطوات:
+# 1. docker-compose up
+# 2. انتظار /health (timeout 60s)
+# 3. python scripts/simulate_device.py
+# 4. docker-compose down
 ```
 
-**على Linux/macOS:**
+### 3. ضبط الأداء
+
+**لوحة المعلومات:** `docs/observability/grafana_consult_tuning_dashboard.json`
+
+**كتيب:** `docs/observability/promql_tuning_playbook.md`
+
+## استكشاف الأخطاء التقنية
+
+### انتهاء صلاحية JWT بسرعة
+
+**التشخيص:**
+
 ```bash
-cd android_client
-./gradlew assembleDebug
+grep JWT_EXPIRES_SECONDS .env
+grep "401 Unauthorized" logs/backend.log
 ```
 
-موقع APK:
+**الحل:**
+
+- مزامنة NTP على ESP32
+- زيادة `JWT_EXPIRES_SECONDS`
+- التحقق من نشر `JWT_PREVIOUS_SECRET`
+
+### قاطع الدائرة مفتوح (LLM)
+
+**التشخيص:**
+
 ```
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-**استكشاف الأخطاء:**
-- **"sdkmanager not found"**: قم بتنزيل Android SDK من https://developer.android.com/studio/command-line
-- **"java not found"**: قم بتثبيت JDK 17 من https://adoptium.net/
-- **Gradle بطيء**: طبيعي في البناء الأول (5-10 دقائق)
-
-### التثبيت على الهاتف
-
-**الطريقة 1: عبر Android Debug Bridge**
-```bash
-# قم بتوصيل الهاتف عبر USB في وضع المطور
-adb install android_client/app/build/outputs/apk/debug/app-debug.apk
+ai_circuit_breaker_events{service="llm", event="open"}
 ```
 
-**الطريقة 2: يدويًا (أسهل)**
-1. انسخ `app-debug.apk` إلى هاتفك
-2. افتح تطبيق الملفات على هاتفك
-3. ابحث عن ملف APK واضغط عليه
-4. أكد التثبيت
-5. امنح الأذونات المطلوبة
+**الأسباب الشائعة:**
 
-**ملاحظة:** قد يحذرك هاتفك من مصادر غير معروفة.
-انتقل إلى الإعدادات > الأمان وقم بتفعيل "التطبيقات غير المعروفة".
-## التثبيت السريع - خطوتان فقط!
+- انتهاء الصلاحية LLM منخفض جداً: زيادة `AI_LLM_TIMEOUT_SECONDS`
+- Ollama غير قابل للوصول: التحقق من الاتصال
+- تحديد السرعة: مراجعة الانحدار الأسي
 
-### على ويندوز - أبسط بكثير!
+## المراجع السريعة
 
-**الخطوة 1: تثبيت كل شيء** (مرة واحدة فقط)
-
-افتح مجلد المشروع وابحث عن:
-- الملف: `setup.bat`
-- انقر نقرا مزدوجا
-
-يثبت البرنامج آليا:
-- ✅ Python 3.9+
-- ✅ Docker Desktop
-- ✅ Git Bash
-- ✅ Java 17 (لتطوير Android)
-- ✅ بيئة افتراضية (.venv)
-- ✅ ملف التكوين (.env)
-
-**الخطوة 2: بدء النظام**
-
-ابحث عن الملف:
-- الملف: `start.bat`
-- انقر نقرا مزدوجا
-
-تم! الخادم الخلفي متاح على: `https://localhost`
-
-### على Linux/macOS
-
-**الخطوة 1: تثبيت كل شيء** (مرة واحدة فقط)
-```bash
-bash setup.sh
-```
-
-**الخطوة 2: بدء النظام**
-```bash
-bash start.sh
-```
-
-تم! الخادم الخلفي متاح على: `https://localhost`
-
-## أوامر الاستخدام اليومي
-
-**ويندوز (نقر نقرا مزدوجا أو الطرفية):**
-- `start.bat` - بدء الخادم
-- أو من الطرفية:
-   ```
-   start.bat down    - إيقاف النظام
-   start.bat restart - إعادة تشغيل النظام
-   start.bat logs    - عرض السجلات المباشرة
-   ```
-
-**Linux/macOS:**
-```bash
-bash start.sh logs    # عرض السجلات المباشرة
-bash start.sh down    # إيقاف النظام
-bash start.sh restart # إعادة تشغيل النظام
-```
-### استخدام التطبيق
-
-1. افتح AMEFA على هاتفك
-2. اختر الوضع: **صوت** (ميكروفون) أو **صورة** (صورة)
-3. **صوت**: اضغط زر "Record" → تحدث 4 ثوانٍ
-4. **صورة**: حدد صورة → اسأل سؤال → أرسل
-5. انتظر الرد على الشاشة
-6. اختياريًا استمع عبر الصوت (اضغط أيقونة المكبر)
-
-## إعداد الأجهزة (اختياري)
-
-إذا كنت تريد استخدام الجهاز المادي:
-
-### المكونات المطلوبة
-- 1x ESP32-S3 (اللوحة الرئيسية)
-- 1x ميكروفون INMP441 (تسجيل الصوت)
-- 1x مضخم MAX98357A (استجابة صوتية)
-- 1x مكبر صوت 3W (إخراج الصوت)
-- 1x كاميرا OV2640 (اختياري، للصور)
-
-### مخطط الأسلاك
-
-**ميكروفون INMP441:**
-```
-INMP441 VDD  → ESP32 3V3
-INMP441 GND  → ESP32 GND
-INMP441 WS   → ESP32 GPIO41
-INMP441 SCK  → ESP32 GPIO42
-INMP441 SD   → ESP32 GPIO40
-```
-
-**مضخم MAX98357A:**
-```
-MAX98357A VIN   → 5V
-MAX98357A GND   → GND
-MAX98357A BCLK  → ESP32 GPIO38
-MAX98357A LRC   → ESP32 GPIO39
-MAX98357A DIN   → ESP32 GPIO37
-مكبر الصوت → SPK+ و SPK- من MAX98357A
-```
-
-## أول اختبار كامل
-
-### 1. يعمل الواجهة الخلفية
-```bash
-curl -k https://localhost/health
-# يجب أن يستجيب: {"status":"ok"}
-```
-
-### 2. قم بتوصيل ESP32 (إذا كان لديك)
-- قم بتوصيل ESP32 عبر USB
-- افتح مجلد `esp32_firmware`
-- ثبت امتداد PlatformIO في VS Code
-- عدّل `esp32_firmware/include/user_config.h`:
-  ```c
-  #define WIFI_SSID "your_wifi"
-  #define WIFI_PASSWORD "your_password"
-  #define BACKEND_BASE_URL "https://your_ip:8000"
-  ```
-- انقر Build → Upload
-
-### 3. أجرِ استشارة
-- اضغط الزر على ESP32
-- تحدث بالقرب من الميكروفون
-- انتظر الرد
-
-## المشاكل الشائعة
-
-| المشكلة | الحل |
-|--------|------|
-| "المنافذ 80/443 قيد الاستخدام" | برنامج آخر يستخدمها. أغلق Docker أو IIS |
-| "لا يمكن الاتصال بالواجهة الخلفية" | تحقق من أن الواجهة الخلفية تعمل (`start.bat`) |
-| "لا صوت من مكبر الصوت" | تحقق من اتصالات MAX98357A |
-| "التشغيل الأول بطيء" | طبيعي - تنزيل مكونات الذكاء الاصطناعي (5-10 دقائق) |
-
-## إشعار الأمان
-
-⚠️ **AMEFA يساعد لكنه لا يحل محل الأطباء المحترفين.**
-
-في حالات الطوارئ، اتصل بسيارة الإسعاف: **911 أو رقم الطوارئ المحلي.**
-
-## احصل على المساعدة
-
-1. اقرأ السجلات: `start.bat logs`
-2. تحقق من الوثائق: مجلد `docs/`
-3. افتح "Issue" على GitHub واصف مشكلتك
-4. اتصل بفريق الدعم التقني في مؤسستك
-
-## الترخيص
-
-AMEFA برنامج مفتوح المصدر تحت ترخيص MIT.
-يمكنك استخدامه وتعديله وتوزيعه بحرية.
-
-## الخطوة التالية
-
-الآن قم بتشغيل:
-```text
-setup.bat   # Windows، مرة واحدة فقط
-start.bat   # Windows، بدء الخادم الخلفي
-```
-
-أو على Linux/macOS:
-```bash
-bash setup.sh
-bash start.sh
-```
-
-وافتح في متصفحك: **https://localhost/health**
-
-نظامك جاهز! 🎉
+- الكود: `backend/app/main.py`
+- التكوين: `.env.example`
+- الاختبارات: `backend/tests/`
+- المقاييس: `backend/observability/metrics.py`

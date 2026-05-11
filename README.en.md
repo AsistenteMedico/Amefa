@@ -1,280 +1,305 @@
-# AMEFA - Family Medical Assistant
+﻿# AMEFA (Family Medical Assistant) — Technical Documentation
 
-## What is AMEFA?
+## Architecture Overview
 
-AMEFA is a smart medical consultation system with two components:
-- 🖥️ **Backend**: server that processes medical consultations (runs on PC/server)
-- 📱 **Client Device**: ESP32 (hardware) or Android phone (app)
-- 📡 **Connection**: communicate via local WiFi or with a remote server (VPN/secure Internet)
+AMEFA is an intelligent medical consultation platform connecting:
 
-⚠️ **Important note about internet**:
-- **Initial setup (first time)**: YES requires internet to download Docker, AI models, etc.
-- **Daily use on local network**: NO external internet needed.
-- **Daily use with remote server**: YES, requires internet or VPN between client and backend.
+- **Edge Devices** (ESP32-CAM or Android clients)
+- **FastAPI Backend** (audio/image processing, OCR, LLM, TTS)
+- **Observability Stack** (Prometheus, Alertmanager, Grafana)
+- **Docker Infrastructure** (Docker Compose with profiles)
 
-You can:
-- 🗣️ **Speak** about your symptoms
-- 📸 **Take photos** of skin conditions, medications, or prescriptions
-- 👂 **Listen** to medical recommendations
+```
+┌─────────────────┐         HTTPS/443         ┌────────────────┐
+│  ESP32-CAM      │ ──────────────────────────►│   Nginx 1.27   │
+│  Android App    │         (+JWT)             │  TLS termin.   │
+└─────────────────┘                            └────────┬───────┘
+                                                        │ HTTP/8000
+                                                        ▼
+                                         ┌──────────────────────┐
+                                         │  FastAPI 0.115       │
+                                         │  uvicorn + gunicorn  │
+                                         │  Python 3.12         │
+                                         │  (docker container)  │
+                                         └────────┬─────────────┘
+                                                  │
+                        ┌─────────────────────────┼─────────────────────────┐
+                        │                         │                         │
+                        ▼                         ▼                         ▼
+                ┌──────────────┐         ┌──────────────┐         ┌──────────────┐
+                │ Storage      │         │ AI Services  │         │ Prometheus   │
+                │ (memory +    │         │ (STT, OCR,   │         │ :9090        │
+                │  disk opt.)  │         │  LLM, TTS)   │         │              │
+                └──────────────┘         └──────────────┘         └──────────────┘
+```
 
-All **private, secure, and locally networked**.
+## Core Components
 
-## Features
+### 1. FastAPI Backend (backend/)
 
-✅ **Voice Consultation** - Just speak naturally  
-✅ **Image Consultation** - Show symptoms or documents  
-✅ **Voice Response** - Listen to recommendations  
-✅ **Private** - Your data travels on controlled network paths (LAN/VPN/HTTPS)  
-✅ **Flexible topology** - Local backend or remote backend
-✅ **24/7 Available** - Always ready while backend is running  
+**Security Stack:**
+- JWT HS256 (python-jose 3.3.0): TTL 900s, key rotation with `JWT_PREVIOUS_SECRET`
+- Rate limiting: 60 req/min global (slowapi), 20 req/min on `/auth/token`
+- CORS validated against `CORS_ALLOWED_ORIGINS`
+- Pydantic v2 validation: `extra="forbid"`, `str_strip_whitespace=True`
 
-## Quick Installation - Just 2 Steps!
+**Main Routes (app/routers/):**
 
-### On Windows - Even Easier!
+| Route | Method | Input | Output | Notes |
+|-------|--------|-------|--------|-------|
+| `/health` | GET | — | `{"status":"ok"}` | No auth, liveness |
+| `/auth/token` | POST | device_id | access_token | Requires Device-ID header |
+| `/consult/audio` | POST | base64 PCM + prompt | ConsultResult (text+audio) | STT→RAG→LLM→TTS flow |
+| `/consult/image` | POST | base64 JPEG + prompt | ConsultResult (text+audio) | OCR→RAG→LLM→TTS flow |
+| `/consult/{id}/tts` | GET | consult_id | audio/wav | Audio resynthesis |
 
-**Step 1: Install everything** (only once)
+**Services (app/services/):**
 
-Open the project folder and find:
-- File: `setup.bat`
-- Double-click to run
+| Service | Responsibility | Flow |
+|---------|-----------------|------|
+| input_validation.py | Base64 decode, MIME validation, precompression | Validation → Decode → Save |
+| audio_processor.py | PCM → WAV, energy normalization | Validation → Preprocessing |
+| stt_service.py | Speech-to-text (OpenAI Whisper fallback) | Audio bytes → transcript |
+| ocr_service.py | Tesseract + fallback chain (base64 OCR API) | Image → text |
+| rag_service.py | Vector search of documents (stub) | Query → relevant docs |
+| llm_service.py | Response generation (LLaMA via ollama/vLLM + fallback) | Context → response text |
+| tts_service.py | Voice synthesis (MusicGen / TTS HTTP) | Text → audio WAV |
+| guardrails_service.py | Emergency detection, flagging | Response → urgency_level |
+| consult_service.py | Main orchestrator: linear sync | Audio/Image → ConsultResult |
 
-Automatically installs:
-- ✅ Python 3.9+
-- ✅ Docker Desktop
-- ✅ Git Bash
-- ✅ Java 17 (for Android development)
-- ✅ Virtual environment (.venv)
-- ✅ Configuration file (.env)
+**Budgets and Degradation:**
 
-**Step 2: Start the system**
+Each stage has latency budget and can degrade:
 
-Find the file:
-- File: `start.bat`
-- Double-click to run
+```python
+# backend/app/services/consult_service.py
 
-Done! Backend is available at: `https://localhost`
+_STAGE_BUDGETS = {
+    "stt": 15,       # seconds
+    "ocr": 8,
+    "rag": 5,
+    "llm": 20,
+    "tts": 10,
+    "overall": 60
+}
 
-### On Linux/macOS
+# If exceeded: skip stage, emit degraded metric, continue with default
+```
 
-**Step 1: Install everything** (only once)
+**Prometheus Metrics:**
+
+- `ai_stage_duration_seconds` (histogram): latency per stage
+- `ai_consult_degraded_total` (counter): consulted with skipped stages
+- `ai_circuit_breaker_events` (counter): circuit breaker events (open/fast_fail/close)
+- `ai_input_size` (histogram): input bytes (audio/image)
+- `ai_ocr_fallback_counter` (counter): OCR fallback attempts
+- `ai_consult_budget_remaining` (gauge): available budget
+
+### 2. ESP32 Device (esp32_firmware/)
+
+**Hardware:**
+- Micro: ESP32-S3 (Dual-core 240MHz, PSRAM 8MB)
+- Audio sensor: INMP441 (I2S RX 16kHz PCM 16-bit)
+- Camera: OV2640 (JPEG 320x240)
+- Output: MAX98357A + 3W speaker (I2S TX)
+- Control: Servo FS5106R (PWM 50Hz)
+
+**Main Flow (src/main.cpp):**
+
+```cpp
+setup() {
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  api_client.authenticate(DEVICE_ID);
+}
+
+loop() {
+  // WiFi reconnection
+  if (!WiFi.isConnected()) {
+    WiFi.reconnect();  // with exponential backoff
+  }
+  
+  // Refresh token at 80% TTL
+  if (api_client.tokenTTL() < 900 * 0.2) {
+    api_client.authenticate(DEVICE_ID);
+  }
+  
+  // Capture audio (500 ms)
+  audio_capture.capture(buffer, 500);
+  api_client.postAudio(buffer, "diagnostic speech");
+  
+  // If response contains "activity_detected"
+  if (response.ai_label == "activity_detected") {
+    camera_capture.capture(jpeg_buffer);
+    api_client.postImage(jpeg_buffer, "analyze photo");
+  }
+  
+  // Servo control if action required
+  if (response.requires_action) {
+    servo_control.setAngle(45);
+    delay(500);
+    servo_control.setAngle(90);
+  }
+  
+  delay(2000);
+}
+```
+
+### 3. Android Client (android_client/)
+
+**Tech Stack:**
+- Kotlin + Jetpack Compose (UI)
+- Kotlin Coroutines (async)
+- Retrofit + OkHttp (HTTP + interceptors)
+- Media3 (audio recording, TTS)
+- Paging 3 (history loading)
+
+**Consultation Flow (ConsultViewModel → ConsultRepository):**
+
+1. MediaRecorder captures PCM 16-bit mono 16kHz
+2. Compression: FLAC or AAC-LC depending on `AUDIO_CODEC`
+3. Base64.NO_WRAP (no line breaks)
+4. POST /consult/audio with Authorization header
+5. Response parses `ConsultResult` (text + audio URL)
+6. MediaPlayer plays TTS audio if available
+
+### 4. Observability Stack
+
+**Components (docker-compose.observability.yml):**
+
+| Service | Port | Responsibility |
+|---------|------|-----------------|
+| Prometheus | 9090 | Scraping FastAPI metrics @ :8000/metrics |
+| Alertmanager | 9093 | Alert evaluation and routing |
+| Grafana | 3000 | Dashboards + alerting rules |
+
+**Staging vs Production Alert Rules:**
+
+| Alert | Staging Threshold | Production Threshold | Action |
+|-------|-------------------|----------------------|--------|
+| p95 stage latency | > 8s for 15m | > 6s for 10m | Warning |
+| Audio degradation ratio | > 15% in 10m | > 8% in 10m | Warning |
+| Circuit breaker open | for 5m | for 3m | Critical |
+
+Files:
+- `docs/observability/prometheus_alert_rules.staging.yml`
+- `docs/observability/prometheus_alert_rules.production.yml`
+
+## Environment Configuration
+
+**.env File**
+
 ```bash
-bash setup.sh
+# ── JWT Security ──
+JWT_SECRET=<96-char-random-hex>          # Generated by setup.sh
+JWT_PREVIOUS_SECRET=<96-char-random-hex> # Rotation
+JWT_EXPIRES_SECONDS=900
+
+# ── Network / CORS ──
+CORS_ALLOWED_ORIGINS=https://192.168.1.100
+
+# ── Rate Limiting ──
+RATE_LIMIT_PER_MINUTE=60
+
+# ── Storage ──
+STORAGE_PERSIST=false                    # If true: /tmp/consults/*.json
+
+# ── Logging ──
+LOG_LEVEL=INFO
+
+# ── AI Services (default: disabled, stub behavior) ──
+AI_LLM_ENABLED=false
+AI_LLM_MODEL=llama3.1:8b-instruct        # If ollama local
+AI_LLM_API_URL=http://ollama:11434
+
+AI_TTS_ENABLED=false
+AI_TTS_MODEL=musicgen
+AI_TTS_API_URL=...
+
+AI_STT_ENABLED=false                     # Uses fallback Whisper
+AI_OCR_ENABLED=false                     # Tesseract local fallback
+
+# ── Observability ──
+OTEL_ENABLED=true                        # OpenTelemetry
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+
+# ── Retry and Circuit Breaker ──
+AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
+AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
 ```
 
-**Step 2: Start the system**
-```bash
-bash start.sh
-```
+## Testing and Validation
 
-Done! Backend is available at: `https://localhost`
-
-## Daily Use Commands
-
-**Windows (double-click the files or use terminal):**
-- `start.bat` - Start the backend
-- Or from terminal:
-  ```
-  start.bat down    - Stop the system
-  start.bat restart - Restart the system
-  start.bat logs    - View live logs
-  ```
-
-**Linux/macOS:**
-```bash
-bash start.sh logs    # View live logs
-bash start.sh down    # Stop the system
-bash start.sh restart # Restart the system
-```
-
-Simply **double-click** any of these.
-
-## Install on Android (Optional)
-
-### What is an APK?
-An **APK** is the installation file for Android apps (like .exe on Windows).
-It contains the complete application: code, images, and configuration.
-
-### How the App Works
-
-**Mode Selection:**
-- 🎤 **Audio Mode**: Press record → speak 4 seconds → get response
-- 🖼️ **Image Mode**: Select photo → ask question → submit
-
-**Connection Flow:**
-1. Connect to WiFi where backend is running
-2. App sends consultation (audio/image) to backend
-3. Backend processes and returns response
-4. App displays text response
-### ⚠️ CRITICAL: Configure Backend Address
-
-The app now includes a Settings screen, so no code editing is needed.
-
-1. Open AMEFA on your phone.
-2. Tap the **Settings** button.
-3. Configure host, port, HTTPS and recording duration.
-4. Tap **Save Settings**.
-
-If nothing is configured yet, the app uses the default emulator address: `http://10.0.2.2:8000/`.
-
-### Option 1: Automatic Build (Recommended)
-
-AMEFA includes a script to generate the APK automatically:
+### 1. Unit Tests (backend/tests/)
 
 ```bash
-# From the project root folder:
-scripts\build_android_apk.bat     # Windows
-### ✨ Configure Backend (Without Editing Code)
-scripts/build_android_apk.sh      # Linux/macOS
+python -m pytest backend/tests -v
+
+# Coverage:
+# - test_api_contract.py: Request/response validation
+# - test_consult.py: Orchestration and budgets
+# - test_input_validation.py: Decoding and precompression
+# - test_llm_service.py: Circuit breaker + backoff
+# - test_tts_service.py: Retry + degradation
 ```
 
-The APK will appear in:
-```
-android_client/app/build/outputs/apk/debug/app-debug.apk
-```
+### 2. Integration Tests (no real hardware)
 
-**Prerequisites:**
-- Java 17 installed
-- Android SDK downloaded
-- (Script downloads the rest automatically)
-
-### Option 2: Manual Build (If script fails)
-
-If the script doesn't work, compile manually:
-
-**On Windows:**
 ```bash
-cd android_client
-gradlew.bat assembleDebug
+bash scripts/test_integration.sh
+
+# Steps:
+# 1. docker-compose up
+# 2. Wait /health (timeout 60s)
+# 3. python scripts/simulate_device.py
+# 4. docker-compose down
 ```
 
-**On Linux/macOS:**
+### 3. Performance Tuning
+
+**Dashboard:** `docs/observability/grafana_consult_tuning_dashboard.json`
+
+**Playbook:** `docs/observability/promql_tuning_playbook.md`
+
+## Technical Troubleshooting
+
+### JWT Expires Quickly
+
+**Diagnosis:**
+
 ```bash
-cd android_client
-./gradlew assembleDebug
+grep JWT_EXPIRES_SECONDS .env
+grep "401 Unauthorized" logs/backend.log
+timedatectl status  # Clock sync
 ```
 
-APK location:
+**Solution:**
+
+- Sync NTP on ESP32
+- Increase `JWT_EXPIRES_SECONDS` (security-tradable)
+- Verify `JWT_PREVIOUS_SECRET` deployment
+
+### Circuit Breaker Open (LLM)
+
+**Diagnosis:**
+
 ```
-app/build/outputs/apk/debug/app-debug.apk
-```
+# Prometheus:
+ai_circuit_breaker_events{service="llm", event="open"}
 
-**Troubleshooting:**
-- **"sdkmanager not found"**: Download Android SDK from https://developer.android.com/studio/command-line
-- **"java not found"**: Install JDK 17 from https://adoptium.net/
-- **Gradle slow**: Normal on first build (5-10 minutes)
-
-### Installation on Phone
-
-**Method 1: Via Android Debug Bridge**
-```bash
-# Connect phone via USB in developer mode
-adb install android_client/app/build/outputs/apk/debug/app-debug.apk
-```
-
-**Method 2: Manual (Easier)**
-1. Copy `app-debug.apk` to your phone
-2. Open Files app on phone
-3. Find and tap the APK file
-4. Confirm installation
-5. Allow requested permissions
-
-**Note:** Your phone may warn about unknown sources.
-Go to Settings > Security and enable "Unknown apps".
-
-### Using the App
-
-1. Open AMEFA on your phone
-2. Choose mode: **Audio** (microphone) or **Image** (photo)
-3. **Audio**: Press "Record" button → speak 4 seconds
-4. **Image**: Select photo → ask question → submit
-5. Wait for response on screen
-6. Optionally listen via audio (tap speaker icon)
-
-## Hardware Setup (Optional)
-
-If you want to use the physical device:
-
-### Required Components
-- 1x ESP32-S3 (main board)
-- 1x INMP441 Microphone (record voice)
-- 1x MAX98357A Amplifier (listen to responses)
-- 1x 3W Speaker (audio output)
-- 1x OV2640 Camera (optional, for photos)
-
-### Wiring Diagram
-
-**Microphone INMP441:**
-```
-INMP441 VDD  → ESP32 3V3
-INMP441 GND  → ESP32 GND
-INMP441 WS   → ESP32 GPIO41
-INMP441 SCK  → ESP32 GPIO42
-INMP441 SD   → ESP32 GPIO40
+# Logs:
+grep "circuit.*open" logs/backend.log
 ```
 
-**Amplifier MAX98357A:**
-```
-MAX98357A VIN   → 5V
-MAX98357A GND   → GND
-MAX98357A BCLK  → ESP32 GPIO38
-MAX98357A LRC   → ESP32 GPIO39
-MAX98357A DIN   → ESP32 GPIO37
-Speaker → SPK+ and SPK- of MAX98357A
-```
+**Common Causes:**
 
-## First Complete Test
+- LLM timeout too low: increase `AI_LLM_TIMEOUT_SECONDS`
+- Ollama unreachable: verify `AI_LLM_API_URL` connectivity
+- Rate limit: review exponential backoff
 
-### 1. Backend is working
-```bash
-curl -k https://localhost/health
-# Should respond: {"status":"ok"}
-```
+## Quick References
 
-### 2. Connect ESP32 (if you have one)
-- Connect ESP32 via USB
-- Open `esp32_firmware` folder
-- Install PlatformIO extension in VS Code
-- Edit `esp32_firmware/include/user_config.h`:
-  #define WIFI_SSID "your_wifi"
-  #define WIFI_PASSWORD "your_password"
-  #define BACKEND_BASE_URL "https://your_ip:8000"
-  ```
-- Click Build → Upload
-
-### 3. Make a consultation
-- Press the button on ESP32
-- Speak near the microphone
-- Wait for response
-
-## Common Problems
-
-| Problem | Solution |
-|---------|----------|
-| "First run is slow" | Normal - downloading AI components (5-10 min) |
-
-## Safety Notice
-
-⚠️ **AMEFA helps but does NOT replace professional doctors.**
-
-In emergencies, call ambulance: **911 or your local emergency number.**
-
-## Get Help
-
-1. Read the logs: `start.bat logs`
-2. Check documentation: `docs/` folder
-3. Open an "Issue" on GitHub describing your problem
-4. Contact your institution's technical team
-
-## License
-
-AMEFA is open-source software under MIT license.
-You can use, modify, and distribute it freely.
-
-## Next Step
-
-Now run:
-```
-
-And open in your browser: **https://localhost/health**
-
-Your system is ready! 🎉
+- Code: `backend/app/main.py`
+- Config: `.env.example`
+- Tests: `backend/tests/`
+- Metrics: `backend/observability/metrics.py`
+- Docker: `docker-compose.prod.yml`
