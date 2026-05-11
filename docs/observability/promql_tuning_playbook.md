@@ -8,6 +8,27 @@ Guia practica para calibrar budgets y politicas de degradacion en `/consult/audi
 - En Grafana: Dashboards > New > Import > Upload JSON file.
 - Selecciona tu datasource Prometheus y guarda.
 
+## Prometheus alert rules quick setup
+
+- Reglas listas: `docs/observability/prometheus_alert_rules.yml`
+- Incluye alertas para: p95 stage latency, degraded ratio, budget remaining bajo, breaker open/fast-fail y miss rate de OCR fallback.
+
+Ejemplo de inclusion en `prometheus.yml`:
+
+```yaml
+rule_files:
+  - /etc/prometheus/alert_rules/amefa_observability.yml
+```
+
+Ejemplo Docker mount:
+
+```yaml
+volumes:
+  - ./docs/observability/prometheus_alert_rules.yml:/etc/prometheus/alert_rules/amefa_observability.yml:ro
+```
+
+Nota: los thresholds son iniciales para staging y deben calibrarse con carga real.
+
 ## 1) Latencia por etapa (p50/p95/p99)
 
 Usa ventanas de 5 minutos para tuning en tiempo real.

@@ -242,6 +242,7 @@ Recommended tuning checks:
 Detailed PromQL queries and tuning workflow:
 - See `docs/observability/promql_tuning_playbook.md`
 - Prebuilt Grafana dashboard JSON: `docs/observability/grafana_consult_tuning_dashboard.json`
+- Prometheus alert rules starter file: `docs/observability/prometheus_alert_rules.yml`
 
 #### Storage Persistence
 
