@@ -1,5 +1,5 @@
 # Start observability stack with Docker Compose.
-# Usage: PowerShell -ExecutionPolicy Bypass -File scripts\start_observability.ps1 [up|down|logs|restart] [production|staging]
+# Usage: PowerShell -ExecutionPolicy Bypass -File scripts\start_observability.ps1 [up|down|logs|restart|check|upcheck] [production|staging]
 
 param(
     [string]$Command = "up",
@@ -24,6 +24,11 @@ if (-not (Test-Path $BashPath)) {
 
 if ($Profile -notin @("production", "staging")) {
     Write-Host "ERROR: Invalid profile '$Profile'. Allowed: production, staging" -ForegroundColor Red
+    exit 1
+}
+
+if ($Command -notin @("up", "down", "logs", "restart", "check", "upcheck")) {
+    Write-Host "ERROR: Invalid command '$Command'. Allowed: up, down, logs, restart, check, upcheck" -ForegroundColor Red
     exit 1
 }
 

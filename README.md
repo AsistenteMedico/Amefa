@@ -76,6 +76,15 @@ PowerShell -ExecutionPolicy Bypass -File start_observability.ps1 -Command up -Pr
 bash start_observability.sh up production
 ```
 
+One-click start + health-check:
+```powershell
+# Windows
+start_observability.bat upcheck production
+
+# Linux/macOS
+bash start_observability.sh upcheck production
+```
+
 Check observability health:
 ```powershell
 # Windows (double click compatible)

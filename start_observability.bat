@@ -1,6 +1,6 @@
 @echo off
 REM AMEFA Observability Start - Launches Prometheus/Alertmanager/Grafana
-REM Usage: start_observability.bat [up|down|restart|logs] [production|staging]
+REM Usage: start_observability.bat [up|down|restart|logs|check|upcheck] [production|staging]
 
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
@@ -22,9 +22,11 @@ if /I "%CMD%"=="up" goto run
 if /I "%CMD%"=="down" goto run
 if /I "%CMD%"=="restart" goto run
 if /I "%CMD%"=="logs" goto run
+if /I "%CMD%"=="check" goto run
+if /I "%CMD%"=="upcheck" goto run
 
 echo [ERROR] Unknown command: %CMD%
-echo Usage: start_observability.bat [up^|down^|restart^|logs] [production^|staging]
+echo Usage: start_observability.bat [up^|down^|restart^|logs^|check^|upcheck] [production^|staging]
 exit /b 1
 
 :run

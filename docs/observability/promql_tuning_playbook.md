@@ -33,6 +33,16 @@ bash start_observability.sh up production
 PowerShell -ExecutionPolicy Bypass -File start_observability.ps1 -Command up -Profile production
 ```
 
+One-click (up + health-check):
+
+```bash
+bash start_observability.sh upcheck production
+```
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File start_observability.ps1 -Command upcheck -Profile production
+```
+
 Parada:
 
 ```bash
@@ -64,6 +74,12 @@ PowerShell -ExecutionPolicy Bypass -File check_observability.ps1
 
 ```powershell
 check_observability.bat
+```
+
+Tambien disponible desde el launcher principal:
+
+```bash
+bash start_observability.sh check production
 ```
 
 Opciones utiles:
