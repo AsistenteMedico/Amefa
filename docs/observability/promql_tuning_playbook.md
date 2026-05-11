@@ -8,6 +8,36 @@ Guia practica para calibrar budgets y politicas de degradacion en `/consult/audi
 - En Grafana: Dashboards > New > Import > Upload JSON file.
 - Selecciona tu datasource Prometheus y guarda.
 
+## Observability stack quick start (Prometheus + Alertmanager + Grafana)
+
+Archivos base del stack:
+- `docker-compose.observability.yml`
+- `docs/observability/stack/prometheus/prometheus.yml`
+- `docs/observability/stack/alertmanager/alertmanager.yml`
+- `docs/observability/stack/grafana/provisioning/datasources/datasource.yml`
+- `docs/observability/stack/grafana/provisioning/dashboards/dashboard.yml`
+
+Arranque:
+
+```bash
+docker compose -f docker-compose.observability.yml up -d
+```
+
+Parada:
+
+```bash
+docker compose -f docker-compose.observability.yml down
+```
+
+URLs:
+- Prometheus: `http://localhost:9090`
+- Alertmanager: `http://localhost:9093`
+- Grafana: `http://localhost:3000` (admin/admin)
+
+Nota:
+- El scrape target por defecto es `host.docker.internal:8000`.
+- Si tu backend escucha en otro host/puerto, ajusta `docs/observability/stack/prometheus/prometheus.yml`.
+
 ## Prometheus alert rules quick setup
 
 - Reglas listas: `docs/observability/prometheus_alert_rules.yml`
@@ -37,6 +67,11 @@ Nota: los thresholds son iniciales para staging y deben calibrarse con carga rea
 
 Compatibilidad:
 - `docs/observability/prometheus_alert_rules.yml` se mantiene como starter baseline.
+
+Para usar reglas de staging en el stack quick-start:
+1. Edita `docker-compose.observability.yml`.
+2. Cambia el mount de reglas de production por:
+  `./docs/observability/prometheus_alert_rules.staging.yml:/etc/prometheus/alert_rules/amefa_observability.yml:ro`
 
 ## 1) Latencia por etapa (p50/p95/p99)
 
