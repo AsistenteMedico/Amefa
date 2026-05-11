@@ -28,10 +28,13 @@ from backend.security.rate_limit import build_limiter
 async def lifespan(_app: FastAPI):
     # ── startup ───────────────────────────────────────────────────────────────
     cfg = get_config()
-    if cfg.ai_preload_models:
+    if cfg.ai_preload_stt:
         preload_stt_model()
+    if cfg.ai_preload_ocr:
         preload_ocr_model()
+    if cfg.ai_preload_rag:
         preload_rag_index()
+    if cfg.ai_preload_http_clients:
         preload_llm_client()
         preload_tts_client()
     yield

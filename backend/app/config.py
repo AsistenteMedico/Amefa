@@ -161,6 +161,10 @@ class AppConfig:
     cors_allowed_origins: list[str]
     rate_limit_per_minute: int
     ai_preload_models: bool
+    ai_preload_http_clients: bool
+    ai_preload_stt: bool
+    ai_preload_ocr: bool
+    ai_preload_rag: bool
     
     stt: STTConfig
     ocr: OCRConfig
@@ -175,13 +179,25 @@ class AppConfig:
         """Load and validate all configuration from environment."""
         cors_str = os.getenv("CORS_ALLOWED_ORIGINS", "https://localhost").strip()
         cors_list = [o.strip() for o in cors_str.split(",") if o.strip()]
+        legacy_preload = _parse_bool(os.getenv("AI_PRELOAD_MODELS", "false"))
+
+        # Legacy switch remains supported. Granular flags default to legacy value
+        # when explicitly unset so existing deployments preserve behavior.
+        preload_http = _parse_bool(os.getenv("AI_PRELOAD_HTTP_CLIENTS", str(legacy_preload).lower()))
+        preload_stt = _parse_bool(os.getenv("AI_PRELOAD_STT", str(legacy_preload).lower()))
+        preload_ocr = _parse_bool(os.getenv("AI_PRELOAD_OCR", str(legacy_preload).lower()))
+        preload_rag = _parse_bool(os.getenv("AI_PRELOAD_RAG", str(legacy_preload).lower()))
         
         return cls(
             app_env=_parse_enum(os.getenv("APP_ENV", "production"), ["development", "staging", "production"]),
             log_level=_parse_enum(os.getenv("LOG_LEVEL", "INFO"), ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]),
             cors_allowed_origins=cors_list or ["https://localhost"],
             rate_limit_per_minute=_parse_int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"), 10, 1000),
-            ai_preload_models=_parse_bool(os.getenv("AI_PRELOAD_MODELS", "false")),
+            ai_preload_models=legacy_preload,
+            ai_preload_http_clients=preload_http,
+            ai_preload_stt=preload_stt,
+            ai_preload_ocr=preload_ocr,
+            ai_preload_rag=preload_rag,
             
             stt=STTConfig.from_env(),
             ocr=OCRConfig.from_env(),

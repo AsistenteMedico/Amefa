@@ -221,6 +221,14 @@ Docker will mount a volume to this path.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `AI_PRELOAD_MODELS` | `false` | Preload AI models at startup (faster requests, slower boot) |
+| `AI_PRELOAD_HTTP_CLIENTS` | `false` | Preload lightweight HTTP clients (LLM/TTS), low startup cost |
+| `AI_PRELOAD_STT` | `false` | Preload Whisper model at startup (high startup cost) |
+| `AI_PRELOAD_OCR` | `false` | Preload OCR engine at startup (medium/high startup cost) |
+| `AI_PRELOAD_RAG` | `false` | Preload RAG embedding/index runtime at startup |
+
+`AI_PRELOAD_MODELS` remains supported as a legacy master switch.
+If granular flags are unset, they inherit the legacy value.
+If granular flags are explicitly set, they override the legacy switch.
 
 ---
 
