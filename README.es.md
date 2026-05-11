@@ -86,6 +86,42 @@ bash start.sh down    # Detener el sistema
 bash start.sh restart # Reiniciar el sistema
 ```
 
+## Observabilidad (Prometheus + Alertmanager + Grafana)
+
+**Windows (doble clic o terminal):**
+- `start_observability.bat` - Arranca observabilidad y valida salud (default: `upcheck production`)
+- O desde terminal:
+  ```
+  start_observability.bat up production      - Arranca stack
+  start_observability.bat upcheck production - Arranca y valida salud
+  start_observability.bat check production   - Solo valida salud
+  start_observability.bat down production    - Detiene stack
+  start_observability.bat logs production    - Logs en vivo
+  ```
+
+**Linux/macOS:**
+```bash
+bash start_observability.sh up production
+bash start_observability.sh upcheck production
+bash start_observability.sh check production
+bash start_observability.sh down production
+bash start_observability.sh logs production
+```
+
+**Comando de health-check directo:**
+```bash
+# Windows
+check_observability.bat
+
+# Linux/macOS
+bash check_observability.sh
+```
+
+URLs del stack:
+- Prometheus: `http://localhost:9090`
+- Alertmanager: `http://localhost:9093`
+- Grafana: `http://localhost:3000` (admin/admin)
+
 ## Instalar en Android (Opcional)
 
 ### ¿Qué es un APK?
