@@ -7,7 +7,7 @@ cd /d "%~dp0"
 
 set "CMD=%1"
 set "PROFILE=%2"
-if "%CMD%"=="" set "CMD=up"
+if "%CMD%"=="" set "CMD=upcheck"
 if "%PROFILE%"=="" set "PROFILE=production"
 
 if /I "%PROFILE%"=="production" goto profile_ok

@@ -2,7 +2,7 @@
 # Usage: PowerShell -ExecutionPolicy Bypass -File start_observability.ps1 [up|down|logs|restart|check|upcheck] [production|staging]
 
 param(
-    [string]$Command = "up",
+    [string]$Command = "upcheck",
     [string]$Profile = "production"
 )
 

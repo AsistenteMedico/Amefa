@@ -85,6 +85,11 @@ start_observability.bat upcheck production
 bash start_observability.sh upcheck production
 ```
 
+Default behavior without arguments:
+- `start_observability.bat` runs `upcheck production`
+- `start_observability.ps1` runs `upcheck production`
+- `start_observability.sh` runs `upcheck production`
+
 Check observability health:
 ```powershell
 # Windows (double click compatible)

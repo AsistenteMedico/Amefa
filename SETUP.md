@@ -250,6 +250,7 @@ Detailed PromQL queries and tuning workflow:
 - Observability launcher (Windows): `start_observability.ps1`
 - Observability launcher (Windows double-click): `start_observability.bat`
 - Observability one-click start+check: `start_observability.* upcheck [production|staging]`
+- Observability launcher default (no args): `upcheck production`
 - Observability health check (Linux/macOS): `check_observability.sh`
 - Observability health check (Windows): `check_observability.ps1`
 - Observability health check (Windows double-click): `check_observability.bat`
