@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 
 import httpx
 
@@ -18,6 +19,7 @@ _log = logging.getLogger(__name__)
 _tts_client: httpx.Client | None = None
 _tts_client_timeout: float | None = None
 _tts_client_lock = threading.Lock()
+_RETRYABLE_HTTP_STATUS = {408, 429, 500, 502, 503, 504}
 
 
 def _get_tts_url() -> str:
@@ -30,6 +32,35 @@ def _get_tts_voice() -> str:
 
 def _get_tts_timeout() -> float:
     return float(os.getenv("AI_TTS_TIMEOUT_SECONDS", "30"))
+
+
+def _tts_retry_attempts() -> int:
+    try:
+        value = int(os.getenv("AI_TTS_RETRY_ATTEMPTS", "3"))
+    except ValueError:
+        value = 3
+    return max(1, min(value, 5))
+
+
+def _tts_backoff_base_seconds() -> float:
+    try:
+        value = float(os.getenv("AI_TTS_RETRY_BACKOFF_SECONDS", "0.12"))
+    except ValueError:
+        value = 0.12
+    return max(0.0, min(value, 2.0))
+
+
+def _tts_backoff_seconds(attempt: int) -> float:
+    return _tts_backoff_base_seconds() * (2 ** max(0, attempt - 1))
+
+
+def _tts_sleep(seconds: float) -> None:
+    if seconds > 0:
+        time.sleep(seconds)
+
+
+def _tts_should_retry_status(status_code: int) -> bool:
+    return status_code in _RETRYABLE_HTTP_STATUS
 
 
 def _get_tts_client() -> httpx.Client:
@@ -69,13 +100,61 @@ def preload_tts_client() -> None:
         return
 
     base_url = _get_tts_url()
-    try:
-        client = _get_tts_client()
-        resp = client.get(f"{base_url}/v1/models", timeout=5.0)
-        resp.raise_for_status()
-    except Exception as exc:
-        # Non-fatal — TTS calls will fail gracefully at runtime
-        _log.warning("TTS preload failed base_url=%s error=%s", base_url, exc)
+    attempts = _tts_retry_attempts()
+    client = _get_tts_client()
+
+    for attempt in range(1, attempts + 1):
+        try:
+            resp = client.get(f"{base_url}/v1/models", timeout=5.0)
+            resp.raise_for_status()
+            return
+        except httpx.HTTPStatusError as exc:
+            status_code = exc.response.status_code
+            if attempt >= attempts or not _tts_should_retry_status(status_code):
+                _log.warning(
+                    "TTS preload failed base_url=%s status=%s attempt=%s/%s error=%s",
+                    base_url,
+                    status_code,
+                    attempt,
+                    attempts,
+                    exc,
+                )
+                return
+
+            delay = _tts_backoff_seconds(attempt)
+            _log.warning(
+                "TTS preload transient HTTP error, retrying base_url=%s status=%s attempt=%s/%s backoff=%.3fs",
+                base_url,
+                status_code,
+                attempt,
+                attempts,
+                delay,
+            )
+            _tts_sleep(delay)
+        except httpx.RequestError as exc:
+            if attempt >= attempts:
+                _log.warning(
+                    "TTS preload request error base_url=%s attempt=%s/%s error=%s",
+                    base_url,
+                    attempt,
+                    attempts,
+                    exc,
+                )
+                return
+
+            delay = _tts_backoff_seconds(attempt)
+            _log.warning(
+                "TTS preload transient request error, retrying base_url=%s attempt=%s/%s backoff=%.3fs error=%s",
+                base_url,
+                attempt,
+                attempts,
+                delay,
+                exc,
+            )
+            _tts_sleep(delay)
+        except Exception as exc:
+            _log.warning("TTS preload unexpected error base_url=%s attempt=%s/%s error=%s", base_url, attempt, attempts, exc, exc_info=True)
+            return
 
 
 def synthesize_speech(text: str, language: str = "es") -> bytes:
@@ -110,33 +189,75 @@ def synthesize_speech(text: str, language: str = "es") -> bytes:
 
     try:
         client = _get_tts_client()
-        resp = client.post(f"{base_url}/v1/audio/speech", json=payload)
-        resp.raise_for_status()
+        attempts = _tts_retry_attempts()
+        resp: httpx.Response | None = None
+
+        for attempt in range(1, attempts + 1):
+            try:
+                resp = client.post(f"{base_url}/v1/audio/speech", json=payload)
+                resp.raise_for_status()
+                break
+            except httpx.HTTPStatusError as exc:
+                status_code = exc.response.status_code
+                if attempt >= attempts or not _tts_should_retry_status(status_code):
+                    _log.warning(
+                        "TTS HTTP error base_url=%s status=%s voice=%s language=%s attempt=%s/%s error=%s",
+                        base_url,
+                        status_code,
+                        voice,
+                        language,
+                        attempt,
+                        attempts,
+                        exc,
+                    )
+                    return b""
+
+                delay = _tts_backoff_seconds(attempt)
+                _log.warning(
+                    "TTS transient HTTP error, retrying base_url=%s status=%s voice=%s language=%s attempt=%s/%s backoff=%.3fs",
+                    base_url,
+                    status_code,
+                    voice,
+                    language,
+                    attempt,
+                    attempts,
+                    delay,
+                )
+                _tts_sleep(delay)
+            except httpx.RequestError as exc:
+                if attempt >= attempts:
+                    _log.warning(
+                        "TTS request error base_url=%s voice=%s language=%s attempt=%s/%s error=%s",
+                        base_url,
+                        voice,
+                        language,
+                        attempt,
+                        attempts,
+                        exc,
+                    )
+                    return b""
+
+                delay = _tts_backoff_seconds(attempt)
+                _log.warning(
+                    "TTS transient request error, retrying base_url=%s voice=%s language=%s attempt=%s/%s backoff=%.3fs error=%s",
+                    base_url,
+                    voice,
+                    language,
+                    attempt,
+                    attempts,
+                    delay,
+                    exc,
+                )
+                _tts_sleep(delay)
+
+        if resp is None:
+            return b""
 
         content = resp.content
         if not content:
             _log.warning("TTS synthesis returned empty payload base_url=%s voice=%s language=%s", base_url, voice, language)
             return b""
         return content
-    except httpx.HTTPStatusError as exc:
-        _log.warning(
-            "TTS HTTP error base_url=%s status=%s voice=%s language=%s error=%s",
-            base_url,
-            exc.response.status_code,
-            voice,
-            language,
-            exc,
-        )
-        return b""
-    except httpx.RequestError as exc:
-        _log.warning(
-            "TTS request error base_url=%s voice=%s language=%s error=%s",
-            base_url,
-            voice,
-            language,
-            exc,
-        )
-        return b""
     except Exception as exc:
         _log.warning("TTS synthesis unexpected error base_url=%s voice=%s language=%s error=%s", base_url, voice, language, exc, exc_info=True)
         return b""

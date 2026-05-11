@@ -2,6 +2,7 @@ import logging
 import json
 import os
 import threading
+import time
 from typing import Any
 
 import httpx
@@ -13,6 +14,7 @@ _log = logging.getLogger(__name__)
 _llm_client: httpx.Client | None = None
 _llm_client_timeout: float | None = None
 _llm_client_lock = threading.Lock()
+_RETRYABLE_HTTP_STATUS = {408, 429, 500, 502, 503, 504}
 
 
 def _get_llm_client() -> httpx.Client:
@@ -46,6 +48,36 @@ def close_llm_client() -> None:
 def preload_llm_client() -> None:
     # Keep startup hook lightweight, but create HTTP client so first LLM request is faster.
     _get_llm_client()
+
+
+def _llm_retry_attempts() -> int:
+    try:
+        value = int(os.getenv("AI_LLM_RETRY_ATTEMPTS", "3"))
+    except ValueError:
+        value = 3
+    return max(1, min(value, 5))
+
+
+def _llm_backoff_base_seconds() -> float:
+    try:
+        value = float(os.getenv("AI_LLM_RETRY_BACKOFF_SECONDS", "0.15"))
+    except ValueError:
+        value = 0.15
+    return max(0.0, min(value, 2.0))
+
+
+def _llm_backoff_seconds(attempt: int) -> float:
+    # Exponential backoff: base, 2*base, 4*base, ...
+    return _llm_backoff_base_seconds() * (2 ** max(0, attempt - 1))
+
+
+def _llm_sleep(seconds: float) -> None:
+    if seconds > 0:
+        time.sleep(seconds)
+
+
+def _llm_should_retry_status(status_code: int) -> bool:
+    return status_code in _RETRYABLE_HTTP_STATUS
 
 
 def generate_structured_clinical_response(
@@ -130,8 +162,70 @@ def _generate_with_ollama(
 
     try:
         client = _get_llm_client()
-        resp = client.post(f"{base_url}/api/generate", json=body)
-        resp.raise_for_status()
+        attempts = _llm_retry_attempts()
+        resp: httpx.Response | None = None
+
+        for attempt in range(1, attempts + 1):
+            try:
+                resp = client.post(f"{base_url}/api/generate", json=body)
+                resp.raise_for_status()
+                break
+            except httpx.HTTPStatusError as exc:
+                status_code = exc.response.status_code
+                if attempt >= attempts or not _llm_should_retry_status(status_code):
+                    _log.warning(
+                        "LLM HTTP error base_url=%s model=%s query_type=%s status=%s attempt=%s/%s error=%s",
+                        base_url,
+                        model,
+                        query_type,
+                        status_code,
+                        attempt,
+                        attempts,
+                        exc,
+                    )
+                    return None
+
+                delay = _llm_backoff_seconds(attempt)
+                _log.warning(
+                    "LLM transient HTTP error, retrying base_url=%s model=%s query_type=%s status=%s attempt=%s/%s backoff=%.3fs",
+                    base_url,
+                    model,
+                    query_type,
+                    status_code,
+                    attempt,
+                    attempts,
+                    delay,
+                )
+                _llm_sleep(delay)
+            except httpx.RequestError as exc:
+                if attempt >= attempts:
+                    _log.warning(
+                        "LLM request error base_url=%s model=%s query_type=%s attempt=%s/%s error=%s",
+                        base_url,
+                        model,
+                        query_type,
+                        attempt,
+                        attempts,
+                        exc,
+                    )
+                    return None
+
+                delay = _llm_backoff_seconds(attempt)
+                _log.warning(
+                    "LLM transient request error, retrying base_url=%s model=%s query_type=%s attempt=%s/%s backoff=%.3fs error=%s",
+                    base_url,
+                    model,
+                    query_type,
+                    attempt,
+                    attempts,
+                    delay,
+                    exc,
+                )
+                _llm_sleep(delay)
+
+        if resp is None:
+            return None
+
         raw = resp.json().get("response", "")
 
         parsed = json.loads(raw)
@@ -158,25 +252,6 @@ def _generate_with_ollama(
         }
     except json.JSONDecodeError as exc:
         _log.warning("LLM JSON decode error base_url=%s model=%s query_type=%s error=%s", base_url, model, query_type, exc)
-        return None
-    except httpx.HTTPStatusError as exc:
-        _log.warning(
-            "LLM HTTP error base_url=%s model=%s query_type=%s status=%s error=%s",
-            base_url,
-            model,
-            query_type,
-            exc.response.status_code,
-            exc,
-        )
-        return None
-    except httpx.RequestError as exc:
-        _log.warning(
-            "LLM request error base_url=%s model=%s query_type=%s error=%s",
-            base_url,
-            model,
-            query_type,
-            exc,
-        )
         return None
     except Exception as exc:
         _log.warning(

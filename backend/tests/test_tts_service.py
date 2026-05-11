@@ -41,6 +41,33 @@ class _FakeClientRequestError:
         raise httpx.RequestError("network error", request=req)
 
 
+class _TransientThenSuccessTTSClient:
+    def __init__(self, failures: int) -> None:
+        self.calls = 0
+        self.failures = failures
+
+    def get(self, _url: str, timeout: float | None = None):
+        return _FakeResponse(status_code=200, content=b"{}")
+
+    def post(self, _url: str, json: dict):
+        self.calls += 1
+        if self.calls <= self.failures:
+            return _FakeResponse(status_code=503, content=b"")
+        return _FakeResponse(status_code=200, content=b"audio-bytes")
+
+
+class _AlwaysHTTP400TTSClient:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def get(self, _url: str, timeout: float | None = None):
+        return _FakeResponse(status_code=200, content=b"{}")
+
+    def post(self, _url: str, json: dict):
+        self.calls += 1
+        return _FakeResponse(status_code=400, content=b"")
+
+
 def test_synthesize_speech_returns_empty_when_disabled(monkeypatch) -> None:
     monkeypatch.setenv("AI_TTS_ENABLED", "false")
     assert tts_service.synthesize_speech("hola") == b""
@@ -74,3 +101,27 @@ def test_preload_tts_client_does_not_raise_on_network_failure(monkeypatch) -> No
 
     # Should fail gracefully and only log warning.
     tts_service.preload_tts_client()
+
+
+def test_tts_retries_transient_http_and_then_succeeds(monkeypatch) -> None:
+    client = _TransientThenSuccessTTSClient(failures=2)
+    monkeypatch.setenv("AI_TTS_ENABLED", "true")
+    monkeypatch.setenv("AI_TTS_RETRY_ATTEMPTS", "3")
+    monkeypatch.setattr(tts_service, "_get_tts_client", lambda: client)
+    monkeypatch.setattr(tts_service, "_tts_sleep", lambda _seconds: None)
+
+    out = tts_service.synthesize_speech("hola", language="es")
+    assert out == b"audio-bytes"
+    assert client.calls == 3
+
+
+def test_tts_does_not_retry_non_retryable_http(monkeypatch) -> None:
+    client = _AlwaysHTTP400TTSClient()
+    monkeypatch.setenv("AI_TTS_ENABLED", "true")
+    monkeypatch.setenv("AI_TTS_RETRY_ATTEMPTS", "4")
+    monkeypatch.setattr(tts_service, "_get_tts_client", lambda: client)
+    monkeypatch.setattr(tts_service, "_tts_sleep", lambda _seconds: None)
+
+    out = tts_service.synthesize_speech("hola", language="es")
+    assert out == b""
+    assert client.calls == 1

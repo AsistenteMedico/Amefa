@@ -156,6 +156,8 @@ CORS_ALLOWED_ORIGINS=https://localhost,https://192.168.1.100,https://app.healthc
 | `AI_LLM_OLLAMA_URL` | `http://ollama:11434` | Ollama API URL (e.g., `http://localhost:11434` in dev) |
 | `AI_LLM_MODEL` | `llama3.1:8b-instruct` | Model name in Ollama (run `ollama list` to see available) |
 | `AI_LLM_TIMEOUT_SECONDS` | `20` | Timeout for LLM response (5-120 seconds) |
+| `AI_LLM_RETRY_ATTEMPTS` | `3` | Retries on transient errors (408, 429, 5xx). Range: 1-5 |
+| `AI_LLM_RETRY_BACKOFF_SECONDS` | `0.15` | Base exponential backoff between retries |
 
 **Setup Ollama** (if using LLM):
 ```bash
@@ -180,6 +182,8 @@ ollama pull llama3.1:8b-instruct
 | `AI_TTS_URL` | `http://tts:8880` | Kokoro-FastAPI URL |
 | `AI_TTS_VOICE` | `af_sarah` | Voice: `af_sarah` 🇿🇦, `bm_george` 🇬🇧, `af_bella` 🇿🇦, etc. |
 | `AI_TTS_TIMEOUT_SECONDS` | `30` | Timeout for TTS (5-120 seconds) |
+| `AI_TTS_RETRY_ATTEMPTS` | `3` | Retries on transient errors (408, 429, 5xx). Range: 1-5 |
+| `AI_TTS_RETRY_BACKOFF_SECONDS` | `0.12` | Base exponential backoff between retries |
 
 #### Storage Persistence
 
