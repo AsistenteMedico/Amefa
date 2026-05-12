@@ -46,9 +46,12 @@ const uint8_t* AudioCapture::capture(uint32_t durationMs, size_t& outLen) {
         free(_buf);
         _buf = (uint8_t*)ps_malloc(needed);  // allocate from PSRAM
         if (!_buf) {
-            LOGE("AudioCapture: ps_malloc(%u) failed", needed);
-            outLen = 0;
-            return nullptr;
+            _buf = (uint8_t*)malloc(needed);
+            if (!_buf) {
+                LOGE("AudioCapture: allocation failed (%u bytes)", needed);
+                outLen = 0;
+                return nullptr;
+            }
         }
         _bufLen = needed;
     }

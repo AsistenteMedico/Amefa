@@ -1,7 +1,7 @@
 import logging
 import os
-from functools import lru_cache
 from io import BytesIO
+import threading
 
 from PIL import Image
 
@@ -13,6 +13,10 @@ except Exception:  # pragma: no cover
 _log = logging.getLogger(__name__)
 _NO_TEXT_CONFIDENCE = 0.10
 _OCR_FALLBACK_MODES = {"always", "on_error", "on_low_confidence", "never"}
+_easyocr_lock = threading.Lock()
+_paddle_lock = threading.Lock()
+_easyocr_reader = None
+_paddle_ocr = None
 
 
 def extract_text_from_image(raw: bytes, ocr_hint: str | None = None) -> tuple[str, float]:
@@ -271,8 +275,11 @@ def _finalize_ocr_output(texts: list[str], scores: list[float]) -> tuple[str, fl
     return merged, _clamp_confidence(avg_score)
 
 
-@lru_cache(maxsize=1)
 def _get_easyocr_reader():
+    global _easyocr_reader
+    if _easyocr_reader is not None:
+        return _easyocr_reader
+
     try:
         import easyocr
 
@@ -282,13 +289,15 @@ def _get_easyocr_reader():
             langs = ["es", "en"]
 
         gpu_enabled = os.getenv("AI_OCR_EASYOCR_GPU", "false").lower() == "true"
-        return easyocr.Reader(langs, gpu=gpu_enabled, verbose=False)
+        with _easyocr_lock:
+            if _easyocr_reader is None:
+                _easyocr_reader = easyocr.Reader(langs, gpu=gpu_enabled, verbose=False)
+        return _easyocr_reader
     except Exception as exc:
         _log.error("OCR: no se pudo cargar EasyOCR: %s", exc, exc_info=True)
         return None
 
 
-@lru_cache(maxsize=1)
 def _get_tesseract_ready() -> bool:
     try:
         import pytesseract
@@ -299,16 +308,22 @@ def _get_tesseract_ready() -> bool:
         return False
 
 
-@lru_cache(maxsize=1)
 def _get_paddle_ocr():
+    global _paddle_ocr
+    if _paddle_ocr is not None:
+        return _paddle_ocr
+
     try:
         from paddleocr import PaddleOCR
 
-        return PaddleOCR(
-            use_angle_cls=True,
-            lang=os.getenv("AI_OCR_LANGUAGE", "es"),
-            show_log=False,
-        )
+        with _paddle_lock:
+            if _paddle_ocr is None:
+                _paddle_ocr = PaddleOCR(
+                    use_angle_cls=True,
+                    lang=os.getenv("AI_OCR_LANGUAGE", "es"),
+                    show_log=False,
+                )
+        return _paddle_ocr
     except Exception as exc:
         _log.error("OCR: no se pudo cargar PaddleOCR: %s", exc, exc_info=True)
         return None

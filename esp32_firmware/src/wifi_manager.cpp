@@ -29,17 +29,35 @@ bool WiFiManager::isConnected() const {
 }
 
 void WiFiManager::maintain() {
+    static uint32_t lastAttemptMs = 0;
+    static uint32_t reconnectStartMs = 0;
+    static bool reconnecting = false;
+
+    if (isConnected()) {
+        reconnecting = false;
+        return;
+    }
+
     if (!isConnected()) {
-        LOGI("WiFi lost, reconnecting...");
-        WiFi.reconnect();
-        uint32_t start = millis();
-        while (WiFi.status() != WL_CONNECTED && millis() - start < _timeoutMs) {
-            delay(200);
+        uint32_t now = millis();
+
+        if (!reconnecting && (now - lastAttemptMs >= 2000)) {
+            LOGI("WiFi lost, reconnecting...");
+            WiFi.reconnect();
+            reconnecting = true;
+            reconnectStartMs = now;
+            lastAttemptMs = now;
         }
+
         if (isConnected()) {
             LOGI("WiFi reconnected. IP: %s", WiFi.localIP().toString().c_str());
+            reconnecting = false;
         } else {
-            LOGE("WiFi reconnection failed");
+            uint32_t attemptBudgetMs = _timeoutMs > 2000 ? 2000 : _timeoutMs;
+            if (reconnecting && (now - reconnectStartMs >= attemptBudgetMs)) {
+                reconnecting = false;
+                LOGE("WiFi reconnection attempt timed out");
+            }
         }
     }
 }

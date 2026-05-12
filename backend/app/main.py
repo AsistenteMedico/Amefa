@@ -67,12 +67,6 @@ app.add_middleware(PrometheusMiddleware)
 async def rate_limit_handler(_: Request, exc: RateLimitExceeded) -> JSONResponse:
     return JSONResponse(status_code=429, content={"detail": str(exc.detail)})
 
-
-@app.get("/metrics")
-def metrics() -> JSONResponse:
-    return metrics_response()
-
-
 @app.post("/auth/token", response_model=TokenResponse)
 @limiter.limit("20/minute")
 def issue_token(request: Request, body: TokenRequest) -> TokenResponse:
@@ -87,6 +81,11 @@ def require_jwt(authorization: str = Header(default="")) -> dict:
             detail="Missing bearer token",
         )
     return decode_token(authorization.split(" ", maxsplit=1)[1])
+
+
+@app.get("/metrics")
+def metrics(_: dict = Depends(require_jwt)) -> JSONResponse:
+    return metrics_response()
 
 
 secured_router = APIRouter()

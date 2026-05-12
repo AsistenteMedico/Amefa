@@ -58,7 +58,7 @@ bool AudioPlayback::begin(uint32_t sampleRate) {
 
 void AudioPlayback::play(const uint8_t* pcmData, size_t len) {
     size_t written = 0;
-    i2s_write(I2S_OUT_PORT, pcmData, len, &written, portMAX_DELAY);
+    i2s_write(I2S_OUT_PORT, pcmData, len, &written, pdMS_TO_TICKS(1500));
     LOGD("AudioPlayback: %u/%u bytes written", written, len);
 }
 

@@ -49,7 +49,7 @@ class ApiClientManager(context: Context) : ApiServiceProvider {
     private fun createApiService(baseUrl: String): ApiService {
         val isDebuggable = (appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val loggingLevel = if (isDebuggable) {
-            HttpLoggingInterceptor.Level.BODY
+            HttpLoggingInterceptor.Level.BASIC
         } else {
             HttpLoggingInterceptor.Level.NONE
         }

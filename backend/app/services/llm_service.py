@@ -8,14 +8,31 @@ from typing import Any
 import httpx
 
 try:
-    from observability.metrics import AI_RETRY_COUNTER as _AI_RETRY_COUNTER
-except Exception:  # pragma: no cover — metrics may be unavailable in unit tests
-    _AI_RETRY_COUNTER = None  # type: ignore[assignment]
+    from backend.observability.metrics import AI_RETRY_COUNTER as _AI_RETRY_COUNTER
+except Exception:  # pragma: no cover
+    try:
+        from observability.metrics import AI_RETRY_COUNTER as _AI_RETRY_COUNTER
+    except Exception:  # pragma: no cover — metrics may be unavailable in unit tests
+        _AI_RETRY_COUNTER = None  # type: ignore[assignment]
 
 try:
-    from observability.metrics import inc_ai_circuit_breaker_event as _inc_ai_circuit_breaker_event
+    from backend.observability.metrics import inc_ai_circuit_breaker_event as _inc_ai_circuit_breaker_event
 except Exception:  # pragma: no cover
-    _inc_ai_circuit_breaker_event = None  # type: ignore[assignment]
+    try:
+        from observability.metrics import inc_ai_circuit_breaker_event as _inc_ai_circuit_breaker_event
+    except Exception:  # pragma: no cover
+        _inc_ai_circuit_breaker_event = None  # type: ignore[assignment]
+
+try:
+    from backend.app.services.circuit_breaker_shared import (
+        is_open as _breaker_is_open,
+        on_failure as _breaker_on_failure,
+        on_success as _breaker_on_success,
+    )
+except Exception:  # pragma: no cover
+    _breaker_is_open = None
+    _breaker_on_failure = None
+    _breaker_on_success = None
 
 _log = logging.getLogger(__name__)
 
@@ -24,9 +41,6 @@ _log = logging.getLogger(__name__)
 _llm_client: httpx.Client | None = None
 _llm_client_timeout: float | None = None
 _llm_client_lock = threading.Lock()
-_llm_breaker_lock = threading.Lock()
-_llm_breaker_failure_count = 0
-_llm_breaker_open_until = 0.0
 _RETRYABLE_HTTP_STATUS = {408, 429, 500, 502, 503, 504}
 
 
@@ -56,7 +70,6 @@ def close_llm_client() -> None:
             _llm_client.close()
             _llm_client = None
             _llm_client_timeout = None
-    _llm_breaker_reset()
 
 
 def preload_llm_client() -> None:
@@ -94,7 +107,8 @@ def _llm_max_total_backoff_seconds() -> float:
 
 
 def _llm_sleep(seconds: float) -> None:
-    if seconds > 0:
+    # Avoid blocking worker threads by default during retries.
+    if seconds > 0 and os.getenv("AI_LLM_RETRY_SLEEP_ENABLED", "false").lower() == "true":
         time.sleep(seconds)
 
 
@@ -108,10 +122,6 @@ def _llm_capped_backoff(attempt: int, slept_so_far: float) -> float:
 
 def _llm_should_retry_status(status_code: int) -> bool:
     return status_code in _RETRYABLE_HTTP_STATUS
-
-
-def _llm_now() -> float:
-    return time.time()
 
 
 def _llm_breaker_enabled() -> bool:
@@ -137,15 +147,9 @@ def _llm_breaker_cooldown_seconds() -> float:
 def _llm_breaker_is_open() -> bool:
     if not _llm_breaker_enabled():
         return False
-    with _llm_breaker_lock:
-        return _llm_now() < _llm_breaker_open_until
-
-
-def _llm_breaker_reset() -> None:
-    global _llm_breaker_failure_count, _llm_breaker_open_until
-    with _llm_breaker_lock:
-        _llm_breaker_failure_count = 0
-        _llm_breaker_open_until = 0.0
+    if _breaker_is_open is None:
+        return False
+    return _breaker_is_open("llm")
 
 
 def _llm_breaker_metric(event: str) -> None:
@@ -155,38 +159,34 @@ def _llm_breaker_metric(event: str) -> None:
 
 
 def _llm_breaker_on_success() -> None:
-    global _llm_breaker_failure_count, _llm_breaker_open_until
-    with _llm_breaker_lock:
-        had_state = _llm_breaker_failure_count > 0 or _llm_breaker_open_until > 0.0
-        _llm_breaker_failure_count = 0
-        _llm_breaker_open_until = 0.0
-    if had_state:
-        _llm_breaker_metric("close")
+    if not _llm_breaker_enabled() or _breaker_on_success is None:
+        return
+    _breaker_on_success("llm")
+    _llm_breaker_metric("close")
 
 
 def _llm_breaker_on_failure(base_url: str, model: str, query_type: str) -> None:
-    global _llm_breaker_failure_count, _llm_breaker_open_until
-    if not _llm_breaker_enabled():
+    if not _llm_breaker_enabled() or _breaker_on_failure is None:
         return
 
-    with _llm_breaker_lock:
-        _llm_breaker_failure_count += 1
-        if _llm_breaker_failure_count < _llm_breaker_threshold():
-            return
-
-        cooldown = _llm_breaker_cooldown_seconds()
-        _llm_breaker_open_until = _llm_now() + cooldown
-        _llm_breaker_failure_count = 0
-
-    _llm_breaker_metric("open")
-
-    _log.warning(
-        "LLM circuit breaker opened base_url=%s model=%s query_type=%s cooldown=%.1fs",
-        base_url,
-        model,
-        query_type,
-        cooldown,
+    cooldown = _llm_breaker_cooldown_seconds()
+    should_open = _breaker_on_failure(
+        "llm",
+        threshold=_llm_breaker_threshold(),
+        cooldown_seconds=int(cooldown),
     )
+
+    if should_open:
+        _llm_breaker_metric("open")
+        _log.warning(
+            "LLM circuit breaker opened (shared across workers) base_url=%s model=%s query_type=%s cooldown=%.1fs",
+            base_url,
+            model,
+            query_type,
+            cooldown,
+        )
+    else:
+        _llm_breaker_metric("failure_counted")
 
 
 def generate_structured_clinical_response(

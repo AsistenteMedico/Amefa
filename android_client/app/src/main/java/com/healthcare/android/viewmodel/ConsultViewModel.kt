@@ -92,6 +92,9 @@ class ConsultViewModel(
     }
 
     fun startAudioRecording() {
+        if (_uiState.value.isRecording || _uiState.value.isLoading) {
+            return
+        }
         if (!isNetworkAvailable()) {
             _uiState.value = _uiState.value.copy(
                 errorMessage = "A network connection is required for audio consultation"
@@ -137,11 +140,6 @@ class ConsultViewModel(
                         output.write(audioBuffer, 0, read)
                     }
                 }
-
-                audioRecorder?.stop()
-                audioRecorder?.release()
-                audioRecorder = null
-
                 audioData = output.toByteArray()
                 output.close()
 
@@ -157,11 +155,18 @@ class ConsultViewModel(
                         errorMessage = "Recording error: ${e.message}"
                     )
                 }
+            } finally {
+                runCatching { audioRecorder?.stop() }
+                audioRecorder?.release()
+                audioRecorder = null
             }
         }
     }
 
     fun submitAudioConsult() {
+        if (_uiState.value.isRecording || _uiState.value.isLoading) {
+            return
+        }
         if (!isNetworkAvailable()) {
             _uiState.value = _uiState.value.copy(
                 errorMessage = "A network connection is required for audio consultation"
@@ -243,12 +248,17 @@ class ConsultViewModel(
 
     private fun playTtsAudio(audioBytes: ByteArray) {
         viewModelScope.launch(Dispatchers.Main) {
+            var tempFile: File? = null
             try {
                 ttsPlayer?.stop()
                 ttsPlayer?.release()
                 ttsPlayer = null
 
-                val tempFile = File.createTempFile("amefa_tts_", ".wav")
+                val ttsDir = File(apiClientManager.getSettingsRepository().getSettingsContext().cacheDir, "tts")
+                if (!ttsDir.exists()) {
+                    ttsDir.mkdirs()
+                }
+                tempFile = File.createTempFile("amefa_tts_", ".wav", ttsDir)
                 tempFile.writeBytes(audioBytes)
 
                 ttsPlayer = MediaPlayer().apply {
@@ -268,6 +278,7 @@ class ConsultViewModel(
                     start()
                 }
             } catch (e: Exception) {
+                runCatching { tempFile?.delete() }
                 _uiState.value = _uiState.value.copy(
                     errorMessage = "TTS playback failed: ${e.message}"
                 )

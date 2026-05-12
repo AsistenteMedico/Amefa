@@ -4,11 +4,11 @@ import android.content.Context
 import java.util.UUID
 
 object DeviceIdStore {
-    private const val PREFS_NAME = "amefa_prefs"
+    private const val PREFS_NAME = "amefa_device"
     private const val KEY_DEVICE_ID = "device_id"
 
     fun getOrCreate(context: Context): String {
-        val sharedPref = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val sharedPref = SecurePreferences.create(context.applicationContext, PREFS_NAME)
         val existing = sharedPref.getString(KEY_DEVICE_ID, null)
         if (existing != null) return existing
 

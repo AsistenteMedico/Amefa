@@ -98,4 +98,5 @@
 #define LOG_TAG "HDP"
 #define LOGD(fmt, ...) Serial.printf("[D][" LOG_TAG "] " fmt "\n", ##__VA_ARGS__)
 #define LOGI(fmt, ...) Serial.printf("[I][" LOG_TAG "] " fmt "\n", ##__VA_ARGS__)
+#define LOGW(fmt, ...) Serial.printf("[W][" LOG_TAG "] " fmt "\n", ##__VA_ARGS__)
 #define LOGE(fmt, ...) Serial.printf("[E][" LOG_TAG "] " fmt "\n", ##__VA_ARGS__)

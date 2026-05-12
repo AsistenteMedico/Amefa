@@ -6,6 +6,7 @@ Fallback sensatos para desarrollo local.
 """
 
 import os
+import threading
 from dataclasses import dataclass
 from typing import Literal
 
@@ -259,11 +260,14 @@ def _parse_float(value: str | None, min_val: float = 0.0, max_val: float = float
 # ─── Singleton Instance ────────────────────────────────────────────────────────
 
 _config: AppConfig | None = None
+_config_lock = threading.Lock()
 
 
 def get_config() -> AppConfig:
     """Get or create the global config (lazy-loaded, thread-safe in FastAPI context)."""
     global _config
     if _config is None:
-        _config = AppConfig.from_env()
+        with _config_lock:
+            if _config is None:
+                _config = AppConfig.from_env()
     return _config

@@ -15,6 +15,7 @@
  */
 
 #include <Arduino.h>
+#include <cstring>
 #include "include/config.h"
 #include "wifi_manager.h"
 #include "api_client.h"
@@ -22,6 +23,7 @@
 #include "audio_playback.h"
 #include "camera_capture.h"
 #include "servo_control.h"
+#include "time_utils.h"
 
 static WiFiManager   wifi;
 static ApiClient     api;
@@ -31,6 +33,31 @@ static CameraCapture camera;
 static ServoControl  servo;
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
+
+static size_t findWavDataOffset(const uint8_t* data, size_t len) {
+    if (!data || len < 12) return 0;
+    if (memcmp(data, "RIFF", 4) != 0 || memcmp(data + 8, "WAVE", 4) != 0) return 0;
+
+    size_t offset = 12;
+    while (offset + 8 <= len) {
+        const uint8_t* chunk = data + offset;
+        uint32_t chunkSize =
+            (uint32_t)chunk[4] |
+            ((uint32_t)chunk[5] << 8) |
+            ((uint32_t)chunk[6] << 16) |
+            ((uint32_t)chunk[7] << 24);
+
+        if (memcmp(chunk, "data", 4) == 0) {
+            size_t dataOffset = offset + 8;
+            return dataOffset <= len ? dataOffset : 0;
+        }
+
+        size_t step = 8 + chunkSize + (chunkSize & 1U);
+        if (step == 0) return 0;
+        offset += step;
+    }
+    return 0;
+}
 
 static void ensureAuthenticated() {
     if (!api.hasValidToken()) {
@@ -88,6 +115,13 @@ void setup() {
 
     if (!api.checkHealth()) {
         LOGE("Backend health check failed — continuing anyway");
+    }
+
+    // Initialize NTP time sync (required for timestamps).
+    // Falls back to millis()/1000 if unavailable, but NTP is recommended.
+    TimeUtils::initializeTime(10000);
+    if (!TimeUtils::isTimeSynced()) {
+        LOGW("TimeUtils: NTP sync failed; will use millis()/1000 with 49-day wrap limit");
     }
 
     ensureAuthenticated();
@@ -148,7 +182,7 @@ void loop() {
 
     // ── 2. POST /consult/audio — pipeline clínico completo ────────────────────
     LOGI("Enviando audio (%u bytes) al backend...", pcmLen);
-    uint32_t ts = (uint32_t)(millis() / 1000);
+    uint32_t ts = TimeUtils::getUnixTimestamp();
 
     ConsultResult consult = api.postConsultAudio(
         DEVICE_ID, ts, "es", "symptoms", pcmData, pcmLen);
@@ -178,10 +212,11 @@ void loop() {
             // ── 5. Reproducir respuesta clínica por altavoz ───────────────────
             LOGI("Reproduciendo respuesta: %u bytes WAV", tts.len);
 
-            // El WAV contiene cabecera de 44 bytes; saltar para reproducir PCM puro
-            const size_t WAV_HEADER = 44;
-            if (tts.len > WAV_HEADER) {
-                playback.play(tts.data + WAV_HEADER, tts.len - WAV_HEADER);
+            size_t dataOffset = findWavDataOffset(tts.data, tts.len);
+            if (dataOffset > 0 && tts.len > dataOffset) {
+                playback.play(tts.data + dataOffset, tts.len - dataOffset);
+            } else {
+                LOGE("WAV sin chunk data valido; omitiendo reproduccion");
             }
             free(tts.data);
         } else {

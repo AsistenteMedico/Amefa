@@ -272,8 +272,9 @@ int ApiClient::_getBinary(const char* path, uint8_t** dataOut, size_t* lenOut,
     int code = http.GET();
     if (code == 200) {
         int contentLen = http.getSize();
-        // Prefer PSRAM for large buffers
-        size_t bufSize = (contentLen > 0) ? (size_t)contentLen : 512 * 1024;
+        // Prefer PSRAM for large buffers; dynamic growth avoids silent truncation.
+        size_t bufSize = (contentLen > 0) ? (size_t)contentLen : 64 * 1024;
+        const size_t maxBufSize = 4 * 1024 * 1024;
         uint8_t* buf = nullptr;
 #if defined(BOARD_HAS_PSRAM)
         buf = (uint8_t*)ps_malloc(bufSize);
@@ -286,6 +287,23 @@ int ApiClient::_getBinary(const char* path, uint8_t** dataOut, size_t* lenOut,
         uint32_t deadline = millis() + (timeoutMs > 0 ? timeoutMs : TTS_HTTP_TIMEOUT_MS);
         while ((contentLen < 0 || written < (size_t)contentLen) && millis() < deadline) {
             if (stream->available()) {
+                if (written >= bufSize) {
+                    if (bufSize >= maxBufSize) {
+                        LOGE("getTTS: reached max buffer size (%u bytes)", maxBufSize);
+                        break;
+                    }
+
+                    size_t newSize = bufSize * 2;
+                    if (newSize > maxBufSize) newSize = maxBufSize;
+                    uint8_t* grown = (uint8_t*)realloc(buf, newSize);
+                    if (!grown) {
+                        LOGE("getTTS: realloc failed (%u -> %u)", bufSize, newSize);
+                        break;
+                    }
+                    buf = grown;
+                    bufSize = newSize;
+                }
+
                 int c = stream->read(buf + written, bufSize - written);
                 if (c > 0) written += c;
             } else {

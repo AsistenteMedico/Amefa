@@ -15,14 +15,20 @@ import time
 import httpx
 
 try:
-    from observability.metrics import AI_RETRY_COUNTER as _AI_RETRY_COUNTER
+    from backend.observability.metrics import AI_RETRY_COUNTER as _AI_RETRY_COUNTER
 except Exception:  # pragma: no cover
-    _AI_RETRY_COUNTER = None  # type: ignore[assignment]
+    try:
+        from observability.metrics import AI_RETRY_COUNTER as _AI_RETRY_COUNTER
+    except Exception:  # pragma: no cover
+        _AI_RETRY_COUNTER = None  # type: ignore[assignment]
 
 try:
-    from observability.metrics import inc_ai_circuit_breaker_event as _inc_ai_circuit_breaker_event
+    from backend.observability.metrics import inc_ai_circuit_breaker_event as _inc_ai_circuit_breaker_event
 except Exception:  # pragma: no cover
-    _inc_ai_circuit_breaker_event = None  # type: ignore[assignment]
+    try:
+        from observability.metrics import inc_ai_circuit_breaker_event as _inc_ai_circuit_breaker_event
+    except Exception:  # pragma: no cover
+        _inc_ai_circuit_breaker_event = None  # type: ignore[assignment]
 
 
 _log = logging.getLogger(__name__)
@@ -76,7 +82,8 @@ def _tts_max_total_backoff_seconds() -> float:
 
 
 def _tts_sleep(seconds: float) -> None:
-    if seconds > 0:
+    # Avoid blocking worker threads by default during retries.
+    if seconds > 0 and os.getenv("AI_TTS_RETRY_SLEEP_ENABLED", "false").lower() == "true":
         time.sleep(seconds)
 
 

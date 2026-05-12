@@ -1,7 +1,38 @@
 import os
+import ipaddress
 
 from slowapi import Limiter
 from slowapi.util import get_remote_address
+from starlette.requests import Request
+
+
+def _client_ip_from_proxy_headers(request: Request) -> str | None:
+    xff = request.headers.get("x-forwarded-for", "").strip()
+    if xff:
+        first = xff.split(",", maxsplit=1)[0].strip()
+        try:
+            ipaddress.ip_address(first)
+            return first
+        except ValueError:
+            pass
+
+    xri = request.headers.get("x-real-ip", "").strip()
+    if xri:
+        try:
+            ipaddress.ip_address(xri)
+            return xri
+        except ValueError:
+            pass
+    return None
+
+
+def _rate_limit_key_func(request: Request) -> str:
+    trust_proxy = os.getenv("RATE_LIMIT_TRUST_PROXY", "true").lower() == "true"
+    if trust_proxy:
+        proxy_ip = _client_ip_from_proxy_headers(request)
+        if proxy_ip:
+            return proxy_ip
+    return get_remote_address(request)
 
 
 def build_limiter(max_requests_per_minute: int | None = None) -> Limiter:
@@ -17,4 +48,4 @@ def build_limiter(max_requests_per_minute: int | None = None) -> Limiter:
     else:
         default_limit = os.getenv("RATE_LIMIT_PER_MINUTE", "60") + "/minute"
     
-    return Limiter(key_func=get_remote_address, default_limits=[default_limit])
+    return Limiter(key_func=_rate_limit_key_func, default_limits=[default_limit])

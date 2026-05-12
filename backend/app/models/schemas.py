@@ -83,6 +83,7 @@ class ConsultResult(BaseModel):
     consult_id: str
     device_id: str
     timestamp: int
+    language: str
     modality: str
     query_type: str
     transcript: str

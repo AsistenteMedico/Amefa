@@ -4,8 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 
 class SettingsRepository(context: Context) {
+    private val appContext = context.applicationContext
     private val sharedPreferences: SharedPreferences =
-        SecurePreferences.create(context.applicationContext, "amefa_settings")
+        SecurePreferences.create(appContext, "amefa_settings")
 
     companion object {
         private const val KEY_BACKEND_URL = "backend_url"
@@ -84,4 +85,6 @@ class SettingsRepository(context: Context) {
     fun isConfigured(): Boolean {
         return sharedPreferences.contains(KEY_BACKEND_URL) || sharedPreferences.contains(KEY_BACKEND_PORT)
     }
+
+    fun getSettingsContext(): Context = appContext
 }

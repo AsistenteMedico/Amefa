@@ -1,5 +1,8 @@
 import os
 import threading
+import logging
+
+_log = logging.getLogger(__name__)
 
 _RAG_LOCK = threading.Lock()
 _RAG_STATE: dict[str, object] = {
@@ -108,7 +111,8 @@ def _ensure_rag_ready() -> bool:
             _RAG_STATE["dim"] = dim
             _RAG_STATE["ready"] = True
             return True
-        except Exception:
+        except Exception as exc:
+            _log.warning("RAG initialization failed: %s", exc, exc_info=True)
             return False
 
 
@@ -152,7 +156,8 @@ def _retrieve_with_faiss(query_text: str, top_k: int) -> list[dict[str, object]]
                 }
             )
         return hits
-    except Exception:
+    except Exception as exc:
+        _log.warning("RAG retrieval failed: %s", exc, exc_info=True)
         return []
 
 

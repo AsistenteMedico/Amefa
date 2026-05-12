@@ -2,6 +2,7 @@ import uuid
 import logging
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 
 from backend.app.models.schemas import ConsultAudioPayload, ConsultImagePayload, ConsultResult
 from backend.app.services.guardrails_service import assess_urgency
@@ -101,11 +102,27 @@ def _observe_budget_metric(modality: str, stage: str, remaining_seconds: float) 
     _observe_ai_consult_budget_remaining(modality, stage, remaining_seconds)
 
 
-def _run_stage(modality: str, stage: str, fn):
+def _run_stage(modality: str, stage: str, fn, timeout_seconds: float | None = None):
     started = time.perf_counter()
-    result = fn()
-    _record_stage_metric(modality, stage, time.perf_counter() - started)
-    return result
+    executor: ThreadPoolExecutor | None = None
+    try:
+        if timeout_seconds is None or timeout_seconds <= 0:
+            result = fn()
+        else:
+            executor = ThreadPoolExecutor(max_workers=1)
+            future = executor.submit(fn)
+            try:
+                result = future.result(timeout=timeout_seconds)
+            except FuturesTimeoutError:
+                future.cancel()
+                raise
+        return result
+    except FuturesTimeoutError as exc:
+        raise TimeoutError(f"Consult stage timeout stage={stage} timeout={timeout_seconds}") from exc
+    finally:
+        if executor is not None:
+            executor.shutdown(wait=False, cancel_futures=True)
+        _record_stage_metric(modality, stage, time.perf_counter() - started)
 
 
 def _should_skip_stage(modality: str, budget: _ConsultBudget, stage_name: str, required_seconds: float) -> bool:
@@ -171,11 +188,17 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
         transcript = (payload.transcript_hint or "").strip()
         stt_conf = 0.20
     else:
-        transcript, stt_conf = _run_stage(
-            "audio",
-            "stt",
-            lambda: transcribe_audio(raw_audio, payload.transcript_hint),
-        )
+        try:
+            transcript, stt_conf = _run_stage(
+                "audio",
+                "stt",
+                lambda: transcribe_audio(raw_audio, payload.transcript_hint),
+                _consult_budget_stage_stt_seconds(),
+            )
+        except TimeoutError:
+            _inc_degraded_metric("audio", "stt", "timeout")
+            transcript = (payload.transcript_hint or "").strip()
+            stt_conf = 0.20
 
     urgency, action = assess_urgency(transcript)
 
@@ -194,7 +217,18 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
             summary_local = summarize_context(payload.query_type, transcript, "", rag_chunks_local)
             return rag_chunks_local, citations_local, summary_local
 
-        rag_chunks, citations, summary = _run_stage("audio", "rag", _run_rag_stage)
+        try:
+            rag_chunks, citations, summary = _run_stage(
+                "audio",
+                "rag",
+                _run_rag_stage,
+                _consult_budget_stage_rag_seconds(),
+            )
+        except TimeoutError:
+            _inc_degraded_metric("audio", "rag", "timeout")
+            rag_chunks = []
+            citations = []
+            summary = _budget_degraded_summary(payload.query_type)
 
     if _should_skip_stage("audio", budget, "llm", _consult_budget_stage_llm_seconds()):
         _inc_degraded_metric("audio", "llm", "budget")
@@ -208,10 +242,24 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
             citations=citations,
         )
     else:
-        structured = _run_stage(
-            "audio",
-            "llm",
-            lambda: generate_structured_clinical_response(
+        try:
+            structured = _run_stage(
+                "audio",
+                "llm",
+                lambda: generate_structured_clinical_response(
+                    query_type=payload.query_type,
+                    transcript=transcript,
+                    ocr_text="",
+                    urgency_level=urgency,
+                    recommended_action=action,
+                    context_summary=summary,
+                    citations=citations,
+                ),
+                _consult_budget_stage_llm_seconds(),
+            )
+        except TimeoutError:
+            _inc_degraded_metric("audio", "llm", "timeout")
+            structured = _structured_budget_fallback(
                 query_type=payload.query_type,
                 transcript=transcript,
                 ocr_text="",
@@ -219,8 +267,7 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
                 recommended_action=action,
                 context_summary=summary,
                 citations=citations,
-            ),
-        )
+            )
 
     response_text = str(structured.get("patient_friendly_answer", "")).strip() or (
         f"{summary}. Recomendacion: {action}"
@@ -229,6 +276,7 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
     return _persist_result(
         device_id=payload.device_id,
         timestamp=payload.timestamp,
+        language=payload.language,
         modality="audio",
         query_type=payload.query_type,
         transcript=transcript,
@@ -257,11 +305,17 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
         ocr_text = (payload.ocr_hint or "").strip()
         ocr_conf = 0.20 if ocr_text else 0.10
     else:
-        ocr_text, ocr_conf = _run_stage(
-            "image",
-            "ocr",
-            lambda: extract_text_from_image(ocr_input, payload.ocr_hint),
-        )
+        try:
+            ocr_text, ocr_conf = _run_stage(
+                "image",
+                "ocr",
+                lambda: extract_text_from_image(ocr_input, payload.ocr_hint),
+                _consult_budget_stage_ocr_seconds(),
+            )
+        except TimeoutError:
+            _inc_degraded_metric("image", "ocr", "timeout")
+            ocr_text = (payload.ocr_hint or "").strip()
+            ocr_conf = 0.20 if ocr_text else 0.10
 
     text_for_assessment = " ".join(part for part in [payload.question or "", ocr_text] if part)
     _observe_input_metric("image", "prompt_chars", len(text_for_assessment))
@@ -279,7 +333,18 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
             summary_local = summarize_context(payload.query_type, payload.question or "", ocr_text, rag_chunks_local)
             return rag_chunks_local, citations_local, summary_local
 
-        rag_chunks, citations, summary = _run_stage("image", "rag", _run_rag_stage)
+        try:
+            rag_chunks, citations, summary = _run_stage(
+                "image",
+                "rag",
+                _run_rag_stage,
+                _consult_budget_stage_rag_seconds(),
+            )
+        except TimeoutError:
+            _inc_degraded_metric("image", "rag", "timeout")
+            rag_chunks = []
+            citations = []
+            summary = _budget_degraded_summary(payload.query_type)
 
     if _should_skip_stage("image", budget, "llm", _consult_budget_stage_llm_seconds()):
         _inc_degraded_metric("image", "llm", "budget")
@@ -293,10 +358,24 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
             citations=citations,
         )
     else:
-        structured = _run_stage(
-            "image",
-            "llm",
-            lambda: generate_structured_clinical_response(
+        try:
+            structured = _run_stage(
+                "image",
+                "llm",
+                lambda: generate_structured_clinical_response(
+                    query_type=payload.query_type,
+                    transcript=payload.question or "",
+                    ocr_text=ocr_text,
+                    urgency_level=urgency,
+                    recommended_action=action,
+                    context_summary=summary,
+                    citations=citations,
+                ),
+                _consult_budget_stage_llm_seconds(),
+            )
+        except TimeoutError:
+            _inc_degraded_metric("image", "llm", "timeout")
+            structured = _structured_budget_fallback(
                 query_type=payload.query_type,
                 transcript=payload.question or "",
                 ocr_text=ocr_text,
@@ -304,8 +383,7 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
                 recommended_action=action,
                 context_summary=summary,
                 citations=citations,
-            ),
-        )
+            )
 
     response_text = str(structured.get("patient_friendly_answer", "")).strip() or (
         f"{summary}. Recomendacion: {action}"
@@ -314,6 +392,7 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
     return _persist_result(
         device_id=payload.device_id,
         timestamp=payload.timestamp,
+        language=payload.language,
         modality="image",
         query_type=payload.query_type,
         transcript=payload.question or "",
@@ -338,6 +417,7 @@ def _persist_result(
     *,
     device_id: str,
     timestamp: int,
+    language: str,
     modality: str,
     query_type: str,
     transcript: str,
@@ -355,6 +435,7 @@ def _persist_result(
         "consult_id": consult_id,
         "device_id": device_id,
         "timestamp": timestamp,
+        "language": language,
         "modality": modality,
         "query_type": query_type,
         "transcript": transcript,
