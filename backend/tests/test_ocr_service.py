@@ -153,3 +153,40 @@ def test_ocr_fallback_emits_metrics(monkeypatch: pytest.MonkeyPatch) -> None:
     assert conf == 0.8
     assert ("easyocr", "tesseract", "attempt") in metric_calls
     assert ("easyocr", "tesseract", "success") in metric_calls
+
+
+def test_ocr_fallback_skips_when_overloaded(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_OCR_ENGINE", "easyocr")
+    monkeypatch.setenv("AI_OCR_FALLBACK_MODE", "on_low_confidence")
+    monkeypatch.setenv("AI_OCR_MIN_CONFIDENCE_FOR_ACCEPT", "0.45")
+    monkeypatch.setenv("AI_OCR_FALLBACK_MAX_INFLIGHT", "1")
+
+    monkeypatch.setattr(ocr_service, "_extract_with_easyocr", lambda _raw: ("", 0.0))
+    monkeypatch.setattr(ocr_service, "_get_ocr_inflight", lambda: 3)
+
+    called = {"tesseract": 0, "paddle": 0}
+
+    def _tesseract(_raw):
+        called["tesseract"] += 1
+        return "texto", 0.7
+
+    def _paddle(_raw):
+        called["paddle"] += 1
+        return "", 0.0
+
+    monkeypatch.setattr(ocr_service, "_extract_with_tesseract", _tesseract)
+    monkeypatch.setattr(ocr_service, "_extract_with_paddle", _paddle)
+
+    metric_calls: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(
+        ocr_service,
+        "_inc_ocr_fallback_metric",
+        lambda from_engine, to_engine, outcome: metric_calls.append((from_engine, to_engine, outcome)),
+    )
+
+    text, conf = ocr_service._extract_with_configured_engine(b"raw")
+    assert text == ""
+    assert conf == 0.0
+    assert called["tesseract"] == 0
+    assert called["paddle"] == 0
+    assert ("easyocr", "none", "skipped_overload") in metric_calls

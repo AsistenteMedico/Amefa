@@ -3,7 +3,7 @@ import logging
 from typing import Callable
 
 from fastapi import Request, Response
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 from starlette.middleware.base import BaseHTTPMiddleware
 
 REQUEST_COUNTER = Counter(
@@ -56,6 +56,11 @@ AI_CONSULT_BUDGET_REMAINING = Histogram(
     "Remaining consult budget seen before each stage decision",
     ["modality", "stage"],
 )
+AI_STAGE_INFLIGHT = Gauge(
+    "ai_stage_inflight",
+    "Current in-flight consult stage operations",
+    ["stage", "modality"],
+)
 logger = logging.getLogger("backend.http")
 
 
@@ -105,3 +110,7 @@ def inc_ai_circuit_breaker_event(service: str, event: str) -> None:
 
 def observe_ai_consult_budget_remaining(modality: str, stage: str, remaining_seconds: float) -> None:
     AI_CONSULT_BUDGET_REMAINING.labels(modality, stage).observe(max(0.0, float(remaining_seconds)))
+
+
+def set_ai_stage_inflight(stage: str, modality: str, value: int) -> None:
+    AI_STAGE_INFLIGHT.labels(stage, modality).set(max(0, int(value)))

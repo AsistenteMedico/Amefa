@@ -15,8 +15,10 @@ _NO_TEXT_CONFIDENCE = 0.10
 _OCR_FALLBACK_MODES = {"always", "on_error", "on_low_confidence", "never"}
 _easyocr_lock = threading.Lock()
 _paddle_lock = threading.Lock()
+_ocr_inflight_lock = threading.Lock()
 _easyocr_reader = None
 _paddle_ocr = None
+_ocr_inflight = 0
 
 
 def extract_text_from_image(raw: bytes, ocr_hint: str | None = None) -> tuple[str, float]:
@@ -29,9 +31,13 @@ def extract_text_from_image(raw: bytes, ocr_hint: str | None = None) -> tuple[st
 
     ai_enabled = os.getenv("AI_OCR_ENABLED", "false").lower() == "true"
     if ai_enabled:
-        text, conf = _extract_with_configured_engine(raw)
-        if text:
-            return text, conf
+        _inc_ocr_inflight()
+        try:
+            text, conf = _extract_with_configured_engine(raw)
+            if text:
+                return text, conf
+        finally:
+            _dec_ocr_inflight()
 
     return "", 0.10
 
@@ -71,6 +77,31 @@ def _ocr_max_engines_per_request() -> int:
     except (ValueError, TypeError):
         value = 2
     return max(1, min(value, 3))
+
+
+def _ocr_fallback_max_inflight() -> int:
+    try:
+        value = int(os.getenv("AI_OCR_FALLBACK_MAX_INFLIGHT", "4"))
+    except (ValueError, TypeError):
+        value = 4
+    return max(1, min(value, 64))
+
+
+def _inc_ocr_inflight() -> None:
+    global _ocr_inflight
+    with _ocr_inflight_lock:
+        _ocr_inflight += 1
+
+
+def _dec_ocr_inflight() -> None:
+    global _ocr_inflight
+    with _ocr_inflight_lock:
+        _ocr_inflight = max(0, _ocr_inflight - 1)
+
+
+def _get_ocr_inflight() -> int:
+    with _ocr_inflight_lock:
+        return _ocr_inflight
 
 
 def _ocr_should_trigger_fallback(*, text: str, confidence: float, mode: str) -> bool:
@@ -116,6 +147,15 @@ def _extract_with_configured_engine(raw: bytes) -> tuple[str, float]:
         return primary_text, primary_conf
 
     if not _ocr_should_trigger_fallback(text=primary_text, confidence=primary_conf, mode=mode):
+        return primary_text, primary_conf
+
+    if _get_ocr_inflight() > _ocr_fallback_max_inflight():
+        _inc_ocr_fallback_metric("easyocr", "none", "skipped_overload")
+        _log.warning(
+            "OCR: fallback omitido por carga inflight=%s max=%s",
+            _get_ocr_inflight(),
+            _ocr_fallback_max_inflight(),
+        )
         return primary_text, primary_conf
 
     budget = _ocr_max_engines_per_request()
