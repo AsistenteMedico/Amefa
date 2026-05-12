@@ -47,6 +47,12 @@ Desde `android_client`:
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
+Notas:
+
+- Los tests unitarios viven en `android_client/app/src/test`.
+- Los tests instrumentados viven en `android_client/app/src/androidTest`.
+- Ver resultado de unit tests en `android_client/app/build/test-results/testDebugUnitTest`.
+
 ## 5. Firmware ESP32
 
 Desde `esp32_firmware`:
