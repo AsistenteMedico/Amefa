@@ -46,6 +46,8 @@ _stage_executor_workers: int | None = None
 _stage_executor_lock = threading.Lock()
 _stage_semaphores: dict[str, tuple[int, threading.BoundedSemaphore]] = {}
 _stage_semaphore_lock = threading.Lock()
+_stage_limit_cache: dict[str, tuple[int, float]] = {}
+_stage_limit_cache_lock = threading.Lock()
 _stage_inflight: dict[tuple[str, str], int] = {}
 _stage_inflight_lock = threading.Lock()
 
@@ -73,8 +75,17 @@ def _consult_stage_executor_max_workers() -> int:
 
 
 def _consult_stage_max_inflight(stage: str) -> int:
+    now = time.monotonic()
+    with _stage_limit_cache_lock:
+        cached = _stage_limit_cache.get(stage)
+        if cached is not None and now - cached[1] <= 1.0:
+            return cached[0]
+
     env_name = f"AI_CONSULT_STAGE_{stage.upper()}_MAX_INFLIGHT"
-    return _env_int(env_name, 16, 1, 128)
+    value = _env_int(env_name, 16, 1, 128)
+    with _stage_limit_cache_lock:
+        _stage_limit_cache[stage] = (value, now)
+    return value
 
 
 def _consult_stage_acquire_timeout_seconds(timeout_seconds: float | None) -> float:
@@ -285,6 +296,14 @@ def _budget_degraded_summary(query_type: str) -> str:
     )
 
 
+def _build_rag_payload(query_type: str, transcript: str, ocr_text: str) -> tuple[list[object], list[str], str]:
+    rag = retrieve_context(query_type, transcript, top_k=3)
+    rag_chunks_local = rag.get("chunks", [])
+    citations_local = rag.get("citations", [])
+    summary_local = summarize_context(query_type, transcript, ocr_text, rag_chunks_local)
+    return rag_chunks_local, citations_local, summary_local
+
+
 def _structured_budget_fallback(
     *,
     query_type: str,
@@ -320,6 +339,13 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
     raw_audio = decode_audio_pcm_base64(payload.audio_base64)
     validate_audio_max_bytes(raw_audio, label="consult_audio")
     _observe_input_metric("audio", "audio_bytes", len(raw_audio))
+    transcript_hint = (payload.transcript_hint or "").strip()
+
+    rag_prefetch_future: Future | None = None
+    if transcript_hint and runtime_cfg.rag_budget_seconds > 0:
+        rag_prefetch_future = _get_stage_executor().submit(
+            lambda: _build_rag_payload(payload.query_type, transcript_hint, "")
+        )
 
     if _should_skip_stage("audio", budget, "stt", runtime_cfg.stt_budget_seconds):
         _inc_degraded_metric("audio", "stt", "budget")
@@ -335,7 +361,7 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
             )
         except TimeoutError:
             _inc_degraded_metric("audio", "stt", "timeout")
-            transcript = (payload.transcript_hint or "").strip()
+            transcript = transcript_hint
             stt_conf = 0.20
 
     urgency, action = assess_urgency(transcript)
@@ -348,25 +374,30 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
         citations = []
         summary = _budget_degraded_summary(payload.query_type)
     else:
-        def _run_rag_stage():
-            rag = retrieve_context(payload.query_type, transcript, top_k=3)
-            rag_chunks_local = rag.get("chunks", [])
-            citations_local = rag.get("citations", [])
-            summary_local = summarize_context(payload.query_type, transcript, "", rag_chunks_local)
-            return rag_chunks_local, citations_local, summary_local
-
         try:
-            rag_chunks, citations, summary = _run_stage(
-                "audio",
-                "rag",
-                _run_rag_stage,
-                runtime_cfg.rag_budget_seconds,
-            )
+            if rag_prefetch_future is not None and transcript == transcript_hint:
+                rag_timeout = max(0.05, min(runtime_cfg.rag_budget_seconds, budget.remaining()))
+                rag_chunks, citations, summary = rag_prefetch_future.result(timeout=rag_timeout)
+            else:
+                rag_chunks, citations, summary = _run_stage(
+                    "audio",
+                    "rag",
+                    lambda: _build_rag_payload(payload.query_type, transcript, ""),
+                    runtime_cfg.rag_budget_seconds,
+                )
         except TimeoutError:
             _inc_degraded_metric("audio", "rag", "timeout")
             rag_chunks = []
             citations = []
             summary = _budget_degraded_summary(payload.query_type)
+        except Exception:
+            _inc_degraded_metric("audio", "rag", "error")
+            rag_chunks = []
+            citations = []
+            summary = _budget_degraded_summary(payload.query_type)
+
+    if rag_prefetch_future is not None and not rag_prefetch_future.done():
+        rag_prefetch_future.cancel()
 
     if _should_skip_stage("audio", budget, "llm", runtime_cfg.llm_budget_seconds):
         _inc_degraded_metric("audio", "llm", "budget")
@@ -465,18 +496,11 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
         citations = []
         summary = _budget_degraded_summary(payload.query_type)
     else:
-        def _run_rag_stage():
-            rag = retrieve_context(payload.query_type, text_for_assessment, top_k=3)
-            rag_chunks_local = rag.get("chunks", [])
-            citations_local = rag.get("citations", [])
-            summary_local = summarize_context(payload.query_type, payload.question or "", ocr_text, rag_chunks_local)
-            return rag_chunks_local, citations_local, summary_local
-
         try:
             rag_chunks, citations, summary = _run_stage(
                 "image",
                 "rag",
-                _run_rag_stage,
+                lambda: _build_rag_payload(payload.query_type, text_for_assessment, ocr_text),
                 runtime_cfg.rag_budget_seconds,
             )
         except TimeoutError:

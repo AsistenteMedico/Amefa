@@ -135,7 +135,7 @@ Comprehensive audit and remediation of 28 critical and medium-priority vulnerabi
 **Status:** ✅ **RESOLVED** with new implementation  
 **Files:** `circuit_breaker_shared.py` (new), `llm_service.py` (refactored)  
 **Implementation:**
-  - File-based shared state (`/tmp/ameba_circuit_breaker.json`) with fcntl locking
+  - File-based shared state per service (`/tmp/ameba_circuit_breaker_<service>.json`) with fcntl locking
   - Works across all Gunicorn worker processes
   - Survives worker restarts
   - Fallback safe for Windows (no fcntl) = local-only behavior

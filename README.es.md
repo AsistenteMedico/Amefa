@@ -278,11 +278,11 @@ LOG_LEVEL=INFO
 # ── AI Services (default: deshabilitados, comportamiento stub) ──
 AI_LLM_ENABLED=false
 AI_LLM_MODEL=llama3.1:8b-instruct        # Si ollama local
-AI_LLM_API_URL=http://ollama:11434       # Or claude/openai endpoint
+AI_LLM_OLLAMA_URL=http://ollama:11434       # Or claude/openai endpoint
 
 AI_TTS_ENABLED=false
 AI_TTS_MODEL=musicgen                    # O tts-1 openai
-AI_TTS_API_URL=...
+AI_TTS_URL=...
 
 AI_STT_ENABLED=false                     # Usa fallback Whisper
 AI_OCR_ENABLED=false                     # Tesseract local fallback
@@ -292,8 +292,8 @@ OTEL_ENABLED=true                        # OpenTelemetry
 OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
 
 # ── Retry y Circuit Breaker ──
-AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30  # Cap en backoff acumulativo
-AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
+AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=0.70  # Cap en backoff acumulativo
+AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=0.50
 ```
 
 ## Staging vs Production (Perfiles de Alerta)
@@ -456,7 +456,7 @@ grep "401 Unauthorized" logs/esp32.log
 
 ```
 # En Prometheus:
-ai_circuit_breaker_events{service="llm", event="open"}
+ai_circuit_breaker_events_total{service="llm", event="open"}
 
 # Logs backend:
 grep "circuit.*open" logs/backend.log
@@ -465,7 +465,7 @@ grep "circuit.*open" logs/backend.log
 **Causas comunes:**
 
 - LLM timeout excesivo: `AI_LLM_TIMEOUT_SECONDS` muy bajo
-- Ollama no responde: verificar `AI_LLM_API_URL` accesible
+- Ollama no responde: verificar `AI_LLM_OLLAMA_URL` accesible
 - Rate limit del API externo: revisar backoff exponencial
 
 **Solucion:**
@@ -507,3 +507,4 @@ STORAGE_PERSIST=true
 - Tests: `backend/tests/`
 - Metricas: `backend/observability/metrics.py`
 - Docker: `docker-compose.prod.yml`
+

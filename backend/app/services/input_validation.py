@@ -37,22 +37,24 @@ def max_image_pixels() -> int:
 
 
 def _validate_image_dimensions(width: int, height: int) -> None:
-    if width > max_image_side_px() or height > max_image_side_px():
+    max_side = max_image_side_px()
+    if width > max_side or height > max_side:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=(
                 "image_base64: resolucion excede el maximo permitido por lado "
-                f"({width}x{height} > {max_image_side_px()} px)"
+                f"({width}x{height} > {max_side} px)"
             ),
         )
 
     pixel_count = width * height
-    if pixel_count > max_image_pixels():
+    max_pixels = max_image_pixels()
+    if pixel_count > max_pixels:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=(
                 "image_base64: cantidad de pixeles excede el maximo permitido "
-                f"({pixel_count} > {max_image_pixels()})"
+                f"({pixel_count} > {max_pixels})"
             ),
         )
 

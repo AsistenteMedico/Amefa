@@ -153,7 +153,7 @@ LOG_LEVEL=INFO
 # ── KI-Dienste ──
 AI_LLM_ENABLED=false
 AI_LLM_MODEL=llama3.1:8b-instruct
-AI_LLM_API_URL=http://ollama:11434
+AI_LLM_OLLAMA_URL=http://ollama:11434
 
 AI_TTS_ENABLED=false
 AI_STT_ENABLED=false
@@ -164,8 +164,8 @@ OTEL_ENABLED=true
 OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
 
 # ── Retry und Circuit Breaker ──
-AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
-AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
+AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=0.70
+AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=0.50
 ```
 
 ## Tests und Validierung
@@ -221,7 +221,7 @@ grep "401 Unauthorized" logs/backend.log
 **Diagnose:**
 
 ```
-ai_circuit_breaker_events{service="llm", event="open"}
+ai_circuit_breaker_events_total{service="llm", event="open"}
 ```
 
 **Häufige Ursachen:**
@@ -236,3 +236,4 @@ ai_circuit_breaker_events{service="llm", event="open"}
 - Konfiguration: `.env.example`
 - Tests: `backend/tests/`
 - Metriken: `backend/observability/metrics.py`
+

@@ -146,7 +146,7 @@ LOG_LEVEL=INFO
 # ── AI सेवाएं ──
 AI_LLM_ENABLED=false
 AI_LLM_MODEL=llama3.1:8b-instruct
-AI_LLM_API_URL=http://ollama:11434
+AI_LLM_OLLAMA_URL=http://ollama:11434
 
 AI_TTS_ENABLED=false
 AI_STT_ENABLED=false
@@ -157,8 +157,8 @@ OTEL_ENABLED=true
 OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
 
 # ── पुनः प्रयास और सर्किट ब्रेकर ──
-AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
-AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
+AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=0.70
+AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=0.50
 ```
 
 ## परीक्षण और सत्यापन
@@ -214,7 +214,7 @@ grep "401 Unauthorized" logs/backend.log
 **निदान:**
 
 ```
-ai_circuit_breaker_events{service="llm", event="open"}
+ai_circuit_breaker_events_total{service="llm", event="open"}
 ```
 
 **सामान्य कारण:**
@@ -229,3 +229,4 @@ ai_circuit_breaker_events{service="llm", event="open"}
 - कॉन्फ़िगरेशन: `.env.example`
 - परीक्षण: `backend/tests/`
 - मेट्रिक्स: `backend/observability/metrics.py`
+

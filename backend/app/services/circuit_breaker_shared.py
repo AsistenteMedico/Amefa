@@ -10,6 +10,8 @@ import logging
 import os
 import threading
 import tempfile
+import time
+import re
 from pathlib import Path
 from typing import Any
 from datetime import datetime, timedelta
@@ -25,8 +27,28 @@ _log = logging.getLogger(__name__)
 # Module-level lock for local thread safety
 _local_lock = threading.Lock()
 
-# Shared state file location
-_STATE_FILE = Path(tempfile.gettempdir()) / "ameba_circuit_breaker.json"
+# Per-service shared state files + short-lived cache to avoid disk I/O on every request.
+_STATE_DIR = Path(tempfile.gettempdir())
+_STATE_CACHE: dict[str, dict[str, Any]] = {}
+_STATE_CACHE_TS: dict[str, float] = {}
+
+
+def _safe_service_name(service_name: str) -> str:
+    normalized = re.sub(r"[^a-zA-Z0-9_.-]+", "_", (service_name or "default"))
+    return normalized.strip("._") or "default"
+
+
+def _state_file_for(service_name: str) -> Path:
+    safe = _safe_service_name(service_name)
+    return _STATE_DIR / f"ameba_circuit_breaker_{safe}.json"
+
+
+def _cache_ttl_seconds() -> float:
+    try:
+        value = float(os.getenv("AI_CIRCUIT_BREAKER_STATE_CACHE_SECONDS", "0.25"))
+    except (TypeError, ValueError):
+        value = 0.25
+    return max(0.0, min(value, 5.0))
 
 
 def _acquire_file_lock(f):
@@ -47,34 +69,51 @@ def _release_file_lock(f):
             pass
 
 
-def _read_state() -> dict[str, Any]:
+def _read_state(service_name: str) -> dict[str, Any]:
     """Read circuit breaker state from disk file (all workers see same state)."""
+    now = time.monotonic()
+    ttl = _cache_ttl_seconds()
+    cached = _STATE_CACHE.get(service_name)
+    cached_at = _STATE_CACHE_TS.get(service_name, 0.0)
+    if cached is not None and now - cached_at <= ttl:
+        return dict(cached)
+
+    state_file = _state_file_for(service_name)
     try:
-        with open(_STATE_FILE, "r") as f:
+        with open(state_file, "r") as f:
             _acquire_file_lock(f)
             try:
                 data = json.load(f)
-                return {
+                state = {
                     "failure_count": data.get("failure_count", 0),
                     "open_until": data.get("open_until", None),
                 }
+                _STATE_CACHE[service_name] = dict(state)
+                _STATE_CACHE_TS[service_name] = now
+                return state
             finally:
                 _release_file_lock(f)
     except (FileNotFoundError, json.JSONDecodeError, OSError) as exc:
         _log.debug("Circuit breaker state file not found or corrupted: %s", exc)
-        return {"failure_count": 0, "open_until": None}
+        state = {"failure_count": 0, "open_until": None}
+        _STATE_CACHE[service_name] = dict(state)
+        _STATE_CACHE_TS[service_name] = now
+        return state
 
 
-def _write_state(state: dict[str, Any]) -> None:
+def _write_state(service_name: str, state: dict[str, Any]) -> None:
     """Write circuit breaker state to disk file."""
+    state_file = _state_file_for(service_name)
     try:
-        _STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        with open(_STATE_FILE, "w") as f:
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        with open(state_file, "w") as f:
             _acquire_file_lock(f)
             try:
                 json.dump(state, f)
             finally:
                 _release_file_lock(f)
+        _STATE_CACHE[service_name] = dict(state)
+        _STATE_CACHE_TS[service_name] = time.monotonic()
     except (OSError, IOError) as exc:
         _log.warning("Circuit breaker: failed to write state: %s", exc)
 
@@ -82,7 +121,7 @@ def _write_state(state: dict[str, Any]) -> None:
 def is_open(service_name: str = "llm") -> bool:
     """Check if circuit breaker is open (visible across all workers)."""
     with _local_lock:
-        state = _read_state()
+        state = _read_state(service_name)
         open_until = state.get("open_until")
         if not open_until:
             return False
@@ -93,7 +132,7 @@ def is_open(service_name: str = "llm") -> bool:
         if not is_currently_open:
             state["open_until"] = None
             state["failure_count"] = 0
-            _write_state(state)
+            _write_state(service_name, state)
         
         return is_currently_open
 
@@ -108,14 +147,14 @@ def on_failure(
     Visible across all workers.
     """
     with _local_lock:
-        state = _read_state()
+        state = _read_state(service_name)
         state["failure_count"] = state.get("failure_count", 0) + 1
         
         if state["failure_count"] >= threshold:
             open_until = (datetime.utcnow() + timedelta(seconds=cooldown_seconds)).isoformat()
             state["open_until"] = open_until
             state["failure_count"] = 0
-            _write_state(state)
+            _write_state(service_name, state)
             _log.warning(
                 "Circuit breaker OPENED service=%s cooldown=%s until=%s",
                 service_name,
@@ -124,18 +163,18 @@ def on_failure(
             )
             return True
         
-        _write_state(state)
+        _write_state(service_name, state)
         return False
 
 
 def on_success(service_name: str = "llm") -> None:
     """Reset circuit breaker on success (visible across all workers)."""
     with _local_lock:
-        state = _read_state()
+        state = _read_state(service_name)
         if state.get("failure_count", 0) > 0 or state.get("open_until"):
             state["failure_count"] = 0
             state["open_until"] = None
-            _write_state(state)
+            _write_state(service_name, state)
             _log.info("Circuit breaker CLOSED service=%s", service_name)
 
 
@@ -143,5 +182,5 @@ def reset(service_name: str = "llm") -> None:
     """Force reset circuit breaker (useful for admin operations)."""
     with _local_lock:
         state = {"failure_count": 0, "open_until": None}
-        _write_state(state)
+        _write_state(service_name, state)
         _log.info("Circuit breaker RESET service=%s", service_name)

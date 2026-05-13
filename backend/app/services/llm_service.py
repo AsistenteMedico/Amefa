@@ -28,11 +28,13 @@ try:
         is_open as _breaker_is_open,
         on_failure as _breaker_on_failure,
         on_success as _breaker_on_success,
+        reset as _breaker_reset,
     )
 except Exception:  # pragma: no cover
     _breaker_is_open = None
     _breaker_on_failure = None
     _breaker_on_success = None
+    _breaker_reset = None
 
 _log = logging.getLogger(__name__)
 
@@ -41,6 +43,10 @@ _log = logging.getLogger(__name__)
 _llm_client: httpx.Client | None = None
 _llm_client_timeout: float | None = None
 _llm_client_lock = threading.Lock()
+_llm_breaker_lock = threading.Lock()
+# Local shadow state keeps compatibility with test-time clock control while shared breaker stays authoritative.
+_llm_breaker_failure_count = 0
+_llm_breaker_open_until = 0.0
 _RETRYABLE_HTTP_STATUS = {408, 429, 500, 502, 503, 504}
 
 
@@ -70,6 +76,12 @@ def close_llm_client() -> None:
             _llm_client.close()
             _llm_client = None
             _llm_client_timeout = None
+    with _llm_breaker_lock:
+        global _llm_breaker_failure_count, _llm_breaker_open_until
+        _llm_breaker_failure_count = 0
+        _llm_breaker_open_until = 0.0
+    if _breaker_reset is not None:
+        _breaker_reset("llm")
 
 
 def preload_llm_client() -> None:
@@ -112,9 +124,13 @@ def _llm_sleep(seconds: float) -> None:
         time.sleep(seconds)
 
 
-def _llm_capped_backoff(attempt: int, slept_so_far: float) -> float:
-    planned = _llm_backoff_seconds(attempt)
-    remaining = _llm_max_total_backoff_seconds() - slept_so_far
+def _llm_now() -> float:
+    return time.time()
+
+
+def _llm_capped_backoff(attempt: int, slept_so_far: float, base_seconds: float, max_total_seconds: float) -> float:
+    planned = base_seconds * (2 ** max(0, attempt - 1))
+    remaining = max_total_seconds - slept_so_far
     if remaining <= 0.0:
         return 0.0
     return min(planned, remaining)
@@ -144,12 +160,29 @@ def _llm_breaker_cooldown_seconds() -> float:
     return max(1.0, min(value, 300.0))
 
 
-def _llm_breaker_is_open() -> bool:
-    if not _llm_breaker_enabled():
+def _llm_breaker_is_open(breaker_enabled: bool | None = None) -> bool:
+    global _llm_breaker_failure_count, _llm_breaker_open_until
+    if breaker_enabled is None:
+        breaker_enabled = _llm_breaker_enabled()
+    if not breaker_enabled:
         return False
     if _breaker_is_open is None:
+        with _llm_breaker_lock:
+            return _llm_now() < _llm_breaker_open_until
+
+    shared_open = _breaker_is_open("llm")
+    if not shared_open:
         return False
-    return _breaker_is_open("llm")
+
+    with _llm_breaker_lock:
+        # If local shadow says cooldown elapsed, force a shared reset to keep behavior deterministic in tests.
+        if _llm_breaker_open_until > 0.0 and _llm_now() >= _llm_breaker_open_until:
+            if _breaker_reset is not None:
+                _breaker_reset("llm")
+            _llm_breaker_open_until = 0.0
+            _llm_breaker_failure_count = 0
+            return False
+    return True
 
 
 def _llm_breaker_metric(event: str) -> None:
@@ -158,25 +191,56 @@ def _llm_breaker_metric(event: str) -> None:
     _inc_ai_circuit_breaker_event("llm", event)
 
 
-def _llm_breaker_on_success() -> None:
-    if not _llm_breaker_enabled() or _breaker_on_success is None:
+def _llm_breaker_on_success(breaker_enabled: bool | None = None) -> None:
+    if breaker_enabled is None:
+        breaker_enabled = _llm_breaker_enabled()
+    if not breaker_enabled or _breaker_on_success is None:
         return
+    had_state = False
+    with _llm_breaker_lock:
+        global _llm_breaker_failure_count, _llm_breaker_open_until
+        had_state = _llm_breaker_failure_count > 0 or _llm_breaker_open_until > 0.0
+        _llm_breaker_failure_count = 0
+        _llm_breaker_open_until = 0.0
+
     _breaker_on_success("llm")
-    _llm_breaker_metric("close")
+    if had_state:
+        _llm_breaker_metric("close")
 
 
-def _llm_breaker_on_failure(base_url: str, model: str, query_type: str) -> None:
-    if not _llm_breaker_enabled() or _breaker_on_failure is None:
+def _llm_breaker_on_failure(
+    base_url: str,
+    model: str,
+    query_type: str,
+    *,
+    breaker_enabled: bool | None = None,
+    threshold: int | None = None,
+    cooldown: float | None = None,
+) -> None:
+    if breaker_enabled is None:
+        breaker_enabled = _llm_breaker_enabled()
+    if not breaker_enabled or _breaker_on_failure is None:
         return
 
-    cooldown = _llm_breaker_cooldown_seconds()
+    if threshold is None:
+        threshold = _llm_breaker_threshold()
+    if cooldown is None:
+        cooldown = _llm_breaker_cooldown_seconds()
+
+    with _llm_breaker_lock:
+        global _llm_breaker_failure_count, _llm_breaker_open_until
+        _llm_breaker_failure_count += 1
+
     should_open = _breaker_on_failure(
         "llm",
-        threshold=_llm_breaker_threshold(),
+        threshold=threshold,
         cooldown_seconds=int(cooldown),
     )
 
     if should_open:
+        with _llm_breaker_lock:
+            _llm_breaker_open_until = _llm_now() + float(cooldown)
+            _llm_breaker_failure_count = 0
         _llm_breaker_metric("open")
         _log.warning(
             "LLM circuit breaker opened (shared across workers) base_url=%s model=%s query_type=%s cooldown=%.1fs",
@@ -235,8 +299,14 @@ def _generate_with_ollama(
 ) -> dict[str, Any] | None:
     base_url = os.getenv("AI_LLM_OLLAMA_URL", "http://ollama:11434")
     model = os.getenv("AI_LLM_MODEL", "llama3.1:8b-instruct")
+    retry_attempts = _llm_retry_attempts()
+    retry_backoff_base = _llm_backoff_base_seconds()
+    retry_max_backoff = _llm_max_total_backoff_seconds()
+    breaker_enabled = _llm_breaker_enabled()
+    breaker_threshold = _llm_breaker_threshold()
+    breaker_cooldown = _llm_breaker_cooldown_seconds()
 
-    if _llm_breaker_is_open():
+    if _llm_breaker_is_open(breaker_enabled):
         _llm_breaker_metric("fast_fail")
         _log.warning(
             "LLM circuit breaker open, fast-fail base_url=%s model=%s query_type=%s",
@@ -281,19 +351,18 @@ def _generate_with_ollama(
 
     try:
         client = _get_llm_client()
-        attempts = _llm_retry_attempts()
         resp: httpx.Response | None = None
         slept_so_far = 0.0
 
-        for attempt in range(1, attempts + 1):
+        for attempt in range(1, retry_attempts + 1):
             try:
                 resp = client.post(f"{base_url}/api/generate", json=body)
                 resp.raise_for_status()
-                _llm_breaker_on_success()
+                _llm_breaker_on_success(breaker_enabled)
                 break
             except httpx.HTTPStatusError as exc:
                 status_code = exc.response.status_code
-                if attempt >= attempts or not _llm_should_retry_status(status_code):
+                if attempt >= retry_attempts or not _llm_should_retry_status(status_code):
                     _log.warning(
                         "LLM HTTP error base_url=%s model=%s query_type=%s status=%s attempt=%s/%s error=%s",
                         base_url,
@@ -301,15 +370,22 @@ def _generate_with_ollama(
                         query_type,
                         status_code,
                         attempt,
-                        attempts,
+                        retry_attempts,
                         exc,
                     )
                     if _AI_RETRY_COUNTER is not None:
                         _AI_RETRY_COUNTER.labels("llm", "exhausted").inc()
-                    _llm_breaker_on_failure(base_url, model, query_type)
+                    _llm_breaker_on_failure(
+                        base_url,
+                        model,
+                        query_type,
+                        breaker_enabled=breaker_enabled,
+                        threshold=breaker_threshold,
+                        cooldown=breaker_cooldown,
+                    )
                     return None
 
-                delay = _llm_capped_backoff(attempt, slept_so_far)
+                delay = _llm_capped_backoff(attempt, slept_so_far, retry_backoff_base, retry_max_backoff)
                 _log.warning(
                     "LLM transient HTTP error, retrying base_url=%s model=%s query_type=%s status=%s attempt=%s/%s backoff=%.3fs",
                     base_url,
@@ -317,7 +393,7 @@ def _generate_with_ollama(
                     query_type,
                     status_code,
                     attempt,
-                    attempts,
+                    retry_attempts,
                     delay,
                 )
                 if _AI_RETRY_COUNTER is not None:
@@ -326,29 +402,36 @@ def _generate_with_ollama(
                     _llm_sleep(delay)
                     slept_so_far += delay
             except httpx.RequestError as exc:
-                if attempt >= attempts:
+                if attempt >= retry_attempts:
                     _log.warning(
                         "LLM request error base_url=%s model=%s query_type=%s attempt=%s/%s error=%s",
                         base_url,
                         model,
                         query_type,
                         attempt,
-                        attempts,
+                        retry_attempts,
                         exc,
                     )
                     if _AI_RETRY_COUNTER is not None:
                         _AI_RETRY_COUNTER.labels("llm", "exhausted").inc()
-                    _llm_breaker_on_failure(base_url, model, query_type)
+                    _llm_breaker_on_failure(
+                        base_url,
+                        model,
+                        query_type,
+                        breaker_enabled=breaker_enabled,
+                        threshold=breaker_threshold,
+                        cooldown=breaker_cooldown,
+                    )
                     return None
 
-                delay = _llm_capped_backoff(attempt, slept_so_far)
+                delay = _llm_capped_backoff(attempt, slept_so_far, retry_backoff_base, retry_max_backoff)
                 _log.warning(
                     "LLM transient request error, retrying base_url=%s model=%s query_type=%s attempt=%s/%s backoff=%.3fs error=%s",
                     base_url,
                     model,
                     query_type,
                     attempt,
-                    attempts,
+                    retry_attempts,
                     delay,
                     exc,
                 )

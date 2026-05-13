@@ -29,14 +29,24 @@ class ApiClientManager(context: Context) : ApiServiceProvider {
         coerceInputValues = true
     }
 
-    @Synchronized
     override fun getApiService(): ApiService {
-        val baseUrl = settingsRepository.buildBaseUrl()
-        if (cachedApiService == null || cachedBaseUrl != baseUrl) {
-            cachedApiService = createApiService(baseUrl)
-            cachedBaseUrl = baseUrl
+        val desiredBaseUrl = settingsRepository.buildBaseUrl()
+        val currentService = cachedApiService
+        if (currentService != null && cachedBaseUrl == desiredBaseUrl) {
+            return currentService
         }
-        return cachedApiService!!
+
+        synchronized(this) {
+            val recheckedService = cachedApiService
+            if (recheckedService != null && cachedBaseUrl == desiredBaseUrl) {
+                return recheckedService
+            }
+
+            val rebuilt = createApiService(desiredBaseUrl)
+            cachedApiService = rebuilt
+            cachedBaseUrl = desiredBaseUrl
+            return rebuilt
+        }
     }
 
     fun getSettingsRepository(): SettingsRepository = settingsRepository

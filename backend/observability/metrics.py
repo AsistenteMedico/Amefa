@@ -1,5 +1,6 @@
 import time
 import logging
+import os
 from typing import Callable
 
 from fastapi import Request, Response
@@ -64,6 +65,10 @@ AI_STAGE_INFLIGHT = Gauge(
 logger = logging.getLogger("backend.http")
 
 
+def _request_log_enabled() -> bool:
+    return os.getenv("AI_HTTP_REQUEST_LOG_ENABLED", "false").lower() == "true"
+
+
 class PrometheusMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         start = time.perf_counter()
@@ -73,13 +78,14 @@ class PrometheusMiddleware(BaseHTTPMiddleware):
         route_path = request.url.path
         REQUEST_COUNTER.labels(request.method, route_path, str(response.status_code)).inc()
         REQUEST_LATENCY.labels(request.method, route_path).observe(elapsed)
-        logger.info(
-            "request_processed method=%s path=%s status=%s duration_ms=%.2f",
-            request.method,
-            route_path,
-            response.status_code,
-            elapsed * 1000,
-        )
+        if _request_log_enabled() and logger.isEnabledFor(logging.INFO):
+            logger.info(
+                "request_processed method=%s path=%s status=%s duration_ms=%.2f",
+                request.method,
+                route_path,
+                response.status_code,
+                elapsed * 1000,
+            )
         return response
 
 

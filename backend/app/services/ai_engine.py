@@ -6,6 +6,11 @@ Replace the bodies with real model calls when the ML pipeline is ready;
 the processors and tests remain unchanged.
 """
 
+try:
+    import numpy as np
+except Exception:  # pragma: no cover
+    np = None  # type: ignore[assignment]
+
 
 def classify_audio(raw: bytes, sample_rate: int, channels: int) -> tuple[str, float]:
     """Classify raw PCM audio (16-bit little-endian)."""
@@ -13,7 +18,8 @@ def classify_audio(raw: bytes, sample_rate: int, channels: int) -> tuple[str, fl
         return "silence", 0.99
 
     # Energy proxy: mean absolute value of signed 16-bit samples.
-    import numpy as np
+    if np is None:
+        return "speech", 0.60
 
     samples = np.frombuffer(raw, dtype="<i2")
     mean_energy = float(np.mean(np.abs(samples)))

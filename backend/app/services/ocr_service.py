@@ -241,20 +241,28 @@ def _extract_with_tesseract(raw: bytes) -> tuple[str, float]:
         with Image.open(BytesIO(raw)) as image:
             rgb = image.convert("RGB")
             lang = os.getenv("AI_OCR_TESSERACT_LANG", "spa+eng")
-            text = pytesseract.image_to_string(rgb, lang=lang).strip()
-            if not text:
-                return "", _NO_TEXT_CONFIDENCE
-
-            # Compute a soft confidence from OCR TSV metadata.
+            # Single pass using TSV to avoid duplicate OCR compute (string + data).
             data = pytesseract.image_to_data(rgb, lang=lang, output_type=pytesseract.Output.DICT)
+            words: list[str] = []
             conf_values = []
-            for raw_conf in data.get("conf", []):
+            raw_text_items = data.get("text", [])
+            raw_conf_items = data.get("conf", [])
+            for idx, raw_conf in enumerate(raw_conf_items):
                 try:
                     conf = float(raw_conf)
                 except (TypeError, ValueError):
                     continue
                 if conf >= 0:
+                    token = ""
+                    if idx < len(raw_text_items):
+                        token = str(raw_text_items[idx]).strip()
+                    if token:
+                        words.append(token)
                     conf_values.append(conf / 100.0)
+
+            text = " ".join(words).strip()
+            if not text:
+                return "", _NO_TEXT_CONFIDENCE
 
             avg_score = sum(conf_values) / max(len(conf_values), 1) if conf_values else 0.65
             return text, _clamp_confidence(avg_score)

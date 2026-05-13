@@ -5,14 +5,17 @@ import threading
 import atexit
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from collections import deque
+from collections import OrderedDict
 from typing import Any
 
 _log = logging.getLogger(__name__)
 
 _lock = threading.Lock()
-_store: dict[str, dict[str, Any]] = {"audio": {}, "image": {}, "consult": {}}
-_order: dict[str, deque[str]] = {"audio": deque(), "image": deque(), "consult": deque()}
+_store: dict[str, OrderedDict[str, dict[str, Any]]] = {
+    "audio": OrderedDict(),
+    "image": OrderedDict(),
+    "consult": OrderedDict(),
+}
 _persist_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="storage-persist")
 
 
@@ -30,24 +33,16 @@ def _max_records_per_kind() -> int:
 
 def _trim_kind_locked(kind: str) -> None:
     max_records = _max_records_per_kind()
-    kind_map = _store.setdefault(kind, {})
-    kind_order = _order.setdefault(kind, deque())
-    while len(kind_order) > max_records:
-        oldest_id = kind_order.popleft()
-        kind_map.pop(oldest_id, None)
+    kind_map = _store.setdefault(kind, OrderedDict())
+    while len(kind_map) > max_records:
+        kind_map.popitem(last=False)
 
 
 def store_record(kind: str, record_id: str, record: dict[str, Any]) -> None:
     with _lock:
-        kind_map = _store.setdefault(kind, {})
-        kind_order = _order.setdefault(kind, deque())
-        if record_id in kind_map:
-            try:
-                kind_order.remove(record_id)
-            except ValueError:
-                pass
+        kind_map = _store.setdefault(kind, OrderedDict())
         kind_map[record_id] = record
-        kind_order.append(record_id)
+        kind_map.move_to_end(record_id)
         _trim_kind_locked(kind)
     if os.getenv("STORAGE_PERSIST", "false").lower() == "true":
         _persist_executor.submit(_persist, kind, record_id, record)

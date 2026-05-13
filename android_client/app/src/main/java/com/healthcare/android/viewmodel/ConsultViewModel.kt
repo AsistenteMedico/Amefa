@@ -2,6 +2,7 @@ package com.healthcare.android.viewmodel
 
 import android.graphics.Bitmap
 import android.media.AudioRecord
+import android.media.MediaDataSource
 import android.media.MediaRecorder
 import android.media.MediaPlayer
 import android.net.Uri
@@ -20,8 +21,30 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.io.ByteArrayOutputStream
+
+
+private class ByteArrayBackedMediaDataSource(
+    private val data: ByteArray
+) : MediaDataSource() {
+    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+        if (position < 0 || position >= data.size) {
+            return -1
+        }
+        val length = minOf(size, data.size - position.toInt())
+        if (length <= 0) {
+            return -1
+        }
+        System.arraycopy(data, position.toInt(), buffer, offset, length)
+        return length
+    }
+
+    override fun getSize(): Long = data.size.toLong()
+
+    override fun close() {
+        // No-op: data is heap-backed.
+    }
+}
 
 sealed class ConsultMode {
     object Audio : ConsultMode()
@@ -118,7 +141,8 @@ class ConsultViewModel(
                 val sampleRate = 16000
                 val channelConfig = android.media.AudioFormat.CHANNEL_IN_MONO
                 val audioFormat = android.media.AudioFormat.ENCODING_PCM_16BIT
-                val bufferSize = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat)
+                val minBufferSize = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat)
+                val bufferSize = (minBufferSize * 4).coerceAtLeast(8192)
 
                 audioRecorder = AudioRecord(
                     MediaRecorder.AudioSource.MIC,
@@ -248,28 +272,21 @@ class ConsultViewModel(
 
     private fun playTtsAudio(audioBytes: ByteArray) {
         viewModelScope.launch(Dispatchers.Main) {
-            var tempFile: File? = null
             try {
                 ttsPlayer?.stop()
                 ttsPlayer?.release()
                 ttsPlayer = null
-
-                val ttsDir = File(apiClientManager.getSettingsRepository().getSettingsContext().cacheDir, "tts")
-                if (!ttsDir.exists()) {
-                    ttsDir.mkdirs()
-                }
-                tempFile = File.createTempFile("amefa_tts_", ".wav", ttsDir)
-                tempFile.writeBytes(audioBytes)
+                val mediaSource = ByteArrayBackedMediaDataSource(audioBytes)
 
                 ttsPlayer = MediaPlayer().apply {
-                    setDataSource(tempFile.absolutePath)
+                    setDataSource(mediaSource)
                     setOnCompletionListener {
-                        runCatching { tempFile.delete() }
+                        runCatching { mediaSource.close() }
                         release()
                         ttsPlayer = null
                     }
                     setOnErrorListener { player, _, _ ->
-                        runCatching { tempFile.delete() }
+                        runCatching { mediaSource.close() }
                         player.release()
                         ttsPlayer = null
                         true
@@ -278,7 +295,6 @@ class ConsultViewModel(
                     start()
                 }
             } catch (e: Exception) {
-                runCatching { tempFile?.delete() }
                 _uiState.value = _uiState.value.copy(
                     errorMessage = "TTS playback failed: ${e.message}"
                 )

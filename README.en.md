@@ -209,11 +209,11 @@ LOG_LEVEL=INFO
 # ── AI Services (default: disabled, stub behavior) ──
 AI_LLM_ENABLED=false
 AI_LLM_MODEL=llama3.1:8b-instruct        # If ollama local
-AI_LLM_API_URL=http://ollama:11434
+AI_LLM_OLLAMA_URL=http://ollama:11434
 
 AI_TTS_ENABLED=false
 AI_TTS_MODEL=musicgen
-AI_TTS_API_URL=...
+AI_TTS_URL=...
 
 AI_STT_ENABLED=false                     # Uses fallback Whisper
 AI_OCR_ENABLED=false                     # Tesseract local fallback
@@ -223,8 +223,8 @@ OTEL_ENABLED=true                        # OpenTelemetry
 OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
 
 # ── Retry and Circuit Breaker ──
-AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
-AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=30
+AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=0.70
+AI_TTS_RETRY_MAX_TOTAL_BACKOFF_SECONDS=0.50
 ```
 
 ## Testing and Validation
@@ -284,7 +284,7 @@ timedatectl status  # Clock sync
 
 ```
 # Prometheus:
-ai_circuit_breaker_events{service="llm", event="open"}
+ai_circuit_breaker_events_total{service="llm", event="open"}
 
 # Logs:
 grep "circuit.*open" logs/backend.log
@@ -293,7 +293,7 @@ grep "circuit.*open" logs/backend.log
 **Common Causes:**
 
 - LLM timeout too low: increase `AI_LLM_TIMEOUT_SECONDS`
-- Ollama unreachable: verify `AI_LLM_API_URL` connectivity
+- Ollama unreachable: verify `AI_LLM_OLLAMA_URL` connectivity
 - Rate limit: review exponential backoff
 
 ## Quick References
@@ -303,3 +303,4 @@ grep "circuit.*open" logs/backend.log
 - Tests: `backend/tests/`
 - Metrics: `backend/observability/metrics.py`
 - Docker: `docker-compose.prod.yml`
+

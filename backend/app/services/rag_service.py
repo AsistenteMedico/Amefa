@@ -5,9 +5,101 @@ import logging
 _log = logging.getLogger(__name__)
 
 _RAG_LOCK = threading.Lock()
+_RAG_DOCS: tuple[dict[str, str], ...] = (
+    {
+        "id": "symptoms_1",
+        "type": "symptoms",
+        "source": "CDC - When to Seek Medical Care",
+        "text": "Dolor de pecho, disnea intensa, confusion o perdida de conciencia requieren urgencias inmediatas.",
+    },
+    {
+        "id": "symptoms_2",
+        "type": "symptoms",
+        "source": "WHO - Primary care symptom guidance",
+        "text": "Fiebre persistente mayor de 38.5 con deterioro general amerita valoracion medica presencial temprana.",
+    },
+    {
+        "id": "medication_1",
+        "type": "medication",
+        "source": "NIH DailyMed - Drug Label Information",
+        "text": "Verificar nombre comercial y principio activo antes de administrar un medicamento. Revisar contraindicaciones y dosis por edad.",
+    },
+    {
+        "id": "medication_2",
+        "type": "medication",
+        "source": "FDA - Safe Use of Medicines",
+        "text": "No combinar medicamentos sin revisar interacciones. Ante alergia medicamentosa previa se requiere supervision profesional.",
+    },
+    {
+        "id": "skin_1",
+        "type": "skin",
+        "source": "AAD - Skin conditions basic triage guidance",
+        "text": "Lesiones con enrojecimiento progresivo, calor local y dolor importante pueden sugerir infeccion y requieren revision medica.",
+    },
+    {
+        "id": "general_1",
+        "type": "general",
+        "source": "WHO - General health guidance",
+        "text": "Las recomendaciones remotas son orientativas y no reemplazan evaluacion clinica presencial cuando existen signos de alarma.",
+    },
+    {
+        "id": "symptoms_3",
+        "type": "symptoms",
+        "source": "Mayo Clinic - Respiratory infection guidance",
+        "text": "Dificultad respiratoria progresiva, saturacion baja o dolor toracico asociado a fiebre requieren evaluacion inmediata.",
+    },
+    {
+        "id": "symptoms_4",
+        "type": "symptoms",
+        "source": "NHS - Red flag symptoms",
+        "text": "Debilidad focal subita, alteracion del lenguaje o asimetria facial son signos de alarma neurologica y requieren atencion urgente.",
+    },
+    {
+        "id": "medication_3",
+        "type": "medication",
+        "source": "WHO - Medication safety",
+        "text": "Confirmar dosis, via y frecuencia antes de cada toma reduce errores de medicacion, especialmente en personas mayores.",
+    },
+    {
+        "id": "medication_4",
+        "type": "medication",
+        "source": "CDC - Antibiotic use",
+        "text": "No iniciar ni suspender antibioticos sin evaluacion medica, ya que el uso inadecuado aumenta resistencia bacteriana.",
+    },
+    {
+        "id": "skin_2",
+        "type": "skin",
+        "source": "AAD - Wound and rash red flags",
+        "text": "Erupcion con fiebre, ampollas extensas o compromiso de mucosas requiere valoracion presencial prioritaria.",
+    },
+    {
+        "id": "skin_3",
+        "type": "skin",
+        "source": "NICE - Skin infection triage",
+        "text": "Aumento rapido del area enrojecida o dolor desproporcionado son criterios de posible infeccion complicada.",
+    },
+    {
+        "id": "document_1",
+        "type": "general",
+        "source": "ISMP - Prescription safety",
+        "text": "Cuando una receta es ilegible o incompleta se debe confirmar con profesional sanitario antes de administrar el medicamento.",
+    },
+    {
+        "id": "general_2",
+        "type": "general",
+        "source": "PAHO - Telehealth best practices",
+        "text": "Registrar inicio y evolucion de sintomas con fecha y hora mejora la continuidad asistencial durante consultas remotas.",
+    },
+    {
+        "id": "general_3",
+        "type": "general",
+        "source": "WHO - Patient safety",
+        "text": "Ante empeoramiento clinico rapido o dudas diagnosticas persistentes se recomienda derivacion a evaluacion presencial.",
+    },
+)
 _RAG_STATE: dict[str, object] = {
     "ready": False,
-    "docs": [],
+    "docs": (),
     "index": None,
     "embedder": None,
     "dim": 0,
@@ -119,7 +211,11 @@ def _ensure_rag_ready() -> bool:
 def _get_rag_runtime_snapshot() -> tuple[list[dict[str, str]], object | None, object | None]:
     """Return an immutable view of runtime objects to avoid partial reads across threads."""
     with _RAG_LOCK:
-        docs = list(_RAG_STATE["docs"]) if isinstance(_RAG_STATE["docs"], list) else []
+        raw_docs = _RAG_STATE["docs"]
+        if isinstance(raw_docs, (list, tuple)):
+            docs = list(raw_docs)
+        else:
+            docs = []
         index = _RAG_STATE["index"]
         embedder = _RAG_STATE["embedder"]
     return docs, index, embedder
@@ -134,11 +230,11 @@ def _retrieve_with_faiss(query_text: str, top_k: int) -> list[dict[str, object]]
         if not docs or index is None or embedder is None:
             return []
 
-        query_vector = list(embedder.embed([query_text]))
-        if not query_vector:
+        query_vector = next(iter(embedder.embed([query_text])), None)
+        if query_vector is None:
             return []
 
-        q = np.array(query_vector[0], dtype="float32").reshape(1, -1)
+        q = np.array(query_vector, dtype="float32").reshape(1, -1)
         faiss.normalize_L2(q)
         scores, indices = index.search(q, top_k)
 
@@ -161,96 +257,5 @@ def _retrieve_with_faiss(query_text: str, top_k: int) -> list[dict[str, object]]
         return []
 
 
-def _get_rag_docs() -> list[dict[str, str]]:
-    return [
-        {
-            "id": "symptoms_1",
-            "type": "symptoms",
-            "source": "CDC - When to Seek Medical Care",
-            "text": "Dolor de pecho, disnea intensa, confusion o perdida de conciencia requieren urgencias inmediatas.",
-        },
-        {
-            "id": "symptoms_2",
-            "type": "symptoms",
-            "source": "WHO - Primary care symptom guidance",
-            "text": "Fiebre persistente mayor de 38.5 con deterioro general amerita valoracion medica presencial temprana.",
-        },
-        {
-            "id": "medication_1",
-            "type": "medication",
-            "source": "NIH DailyMed - Drug Label Information",
-            "text": "Verificar nombre comercial y principio activo antes de administrar un medicamento. Revisar contraindicaciones y dosis por edad.",
-        },
-        {
-            "id": "medication_2",
-            "type": "medication",
-            "source": "FDA - Safe Use of Medicines",
-            "text": "No combinar medicamentos sin revisar interacciones. Ante alergia medicamentosa previa se requiere supervision profesional.",
-        },
-        {
-            "id": "skin_1",
-            "type": "skin",
-            "source": "AAD - Skin conditions basic triage guidance",
-            "text": "Lesiones con enrojecimiento progresivo, calor local y dolor importante pueden sugerir infeccion y requieren revision medica.",
-        },
-        {
-            "id": "general_1",
-            "type": "general",
-            "source": "WHO - General health guidance",
-            "text": "Las recomendaciones remotas son orientativas y no reemplazan evaluacion clinica presencial cuando existen signos de alarma.",
-        },
-        {
-            "id": "symptoms_3",
-            "type": "symptoms",
-            "source": "Mayo Clinic - Respiratory infection guidance",
-            "text": "Dificultad respiratoria progresiva, saturacion baja o dolor toracico asociado a fiebre requieren evaluacion inmediata.",
-        },
-        {
-            "id": "symptoms_4",
-            "type": "symptoms",
-            "source": "NHS - Red flag symptoms",
-            "text": "Debilidad focal subita, alteracion del lenguaje o asimetria facial son signos de alarma neurologica y requieren atencion urgente.",
-        },
-        {
-            "id": "medication_3",
-            "type": "medication",
-            "source": "WHO - Medication safety",
-            "text": "Confirmar dosis, via y frecuencia antes de cada toma reduce errores de medicacion, especialmente en personas mayores.",
-        },
-        {
-            "id": "medication_4",
-            "type": "medication",
-            "source": "CDC - Antibiotic use",
-            "text": "No iniciar ni suspender antibioticos sin evaluacion medica, ya que el uso inadecuado aumenta resistencia bacteriana.",
-        },
-        {
-            "id": "skin_2",
-            "type": "skin",
-            "source": "AAD - Wound and rash red flags",
-            "text": "Erupcion con fiebre, ampollas extensas o compromiso de mucosas requiere valoracion presencial prioritaria.",
-        },
-        {
-            "id": "skin_3",
-            "type": "skin",
-            "source": "NICE - Skin infection triage",
-            "text": "Aumento rapido del area enrojecida o dolor desproporcionado son criterios de posible infeccion complicada.",
-        },
-        {
-            "id": "document_1",
-            "type": "general",
-            "source": "ISMP - Prescription safety",
-            "text": "Cuando una receta es ilegible o incompleta se debe confirmar con profesional sanitario antes de administrar el medicamento.",
-        },
-        {
-            "id": "general_2",
-            "type": "general",
-            "source": "PAHO - Telehealth best practices",
-            "text": "Registrar inicio y evolucion de sintomas con fecha y hora mejora la continuidad asistencial durante consultas remotas.",
-        },
-        {
-            "id": "general_3",
-            "type": "general",
-            "source": "WHO - Patient safety",
-            "text": "Ante empeoramiento clinico rapido o dudas diagnosticas persistentes se recomienda derivacion a evaluacion presencial.",
-        },
-    ]
+def _get_rag_docs() -> tuple[dict[str, str], ...]:
+    return _RAG_DOCS

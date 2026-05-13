@@ -94,3 +94,45 @@ Si hay problemas por clientes HTTP compartidos, reiniciar entorno y reintentar s
 ```powershell
 d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests -q
 ```
+
+## 8. Perfiles fijos LLM Breaker (dev/staging/prod)
+
+Se implemento una tabla fija de parametros LLM breaker/retry en [.env.example](.env.example).
+Por defecto, ese archivo trae valores de STAGING.
+
+### DEV
+
+- `AI_LLM_TIMEOUT_SECONDS=25`
+- `AI_LLM_RETRY_ATTEMPTS=3`
+- `AI_LLM_RETRY_BACKOFF_SECONDS=0.20`
+- `AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=1.00`
+- `AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD=6`
+- `AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS=15`
+- `AI_CIRCUIT_BREAKER_STATE_CACHE_SECONDS=0.10`
+
+### STAGING (default en .env.example)
+
+- `AI_LLM_TIMEOUT_SECONDS=22`
+- `AI_LLM_RETRY_ATTEMPTS=2`
+- `AI_LLM_RETRY_BACKOFF_SECONDS=0.15`
+- `AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=0.70`
+- `AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD=4`
+- `AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS=25`
+- `AI_CIRCUIT_BREAKER_STATE_CACHE_SECONDS=0.20`
+
+### PROD
+
+- `AI_LLM_TIMEOUT_SECONDS=20`
+- `AI_LLM_RETRY_ATTEMPTS=2`
+- `AI_LLM_RETRY_BACKOFF_SECONDS=0.12`
+- `AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS=0.50`
+- `AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD=3`
+- `AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS=30`
+- `AI_CIRCUIT_BREAKER_STATE_CACHE_SECONDS=0.25`
+
+### Validacion minima tras aplicar perfil
+
+```powershell
+d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests/test_llm_service.py -q
+d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests/test_consult.py -q
+```

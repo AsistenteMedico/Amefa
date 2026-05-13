@@ -166,6 +166,9 @@ CORS_ALLOWED_ORIGINS=https://localhost,https://192.168.1.100,https://app.healthc
 | `AI_LLM_CIRCUIT_BREAKER_ENABLED` | `true` | Enable fast-fail circuit breaker for degraded LLM service |
 | `AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `5` | Consecutive failed requests required to open breaker |
 | `AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS` | `20` | Cooldown while breaker stays open before allowing retries |
+| `AI_CIRCUIT_BREAKER_STATE_CACHE_SECONDS` | `0.25` | Local cache TTL (seconds) for shared breaker state file reads |
+
+Note: The table above reflects service defaults in code paths. The repository baseline profile in `.env.example` is `STAGING` and may intentionally use stricter values (for example, fewer retries and different breaker threshold/cooldown).
 
 **Setup Ollama** (if using LLM):
 ```bash
