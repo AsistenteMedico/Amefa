@@ -9,6 +9,10 @@ Si algo suena complicado, piensa en AMEFA como un sistema con 3 partes:
 
 Si quieres la version tecnica completa, consulta [README.es.md](README.es.md).
 
+Si necesitas seguir una guia simple para despliegue y produccion, consulta [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUCCION_PRINCIPIANTES.md).
+
+Para detalles avanzados de instalacion (variables de entorno, CI/CD), consulta [SETUP.md](SETUP.md).
+
 ## 1. Que hace AMEFA
 
 AMEFA ayuda a recoger informacion por voz o imagen, enviarla al backend y devolver una respuesta.

@@ -1,5 +1,14 @@
 ﻿# AMEFA（家庭医疗助手）— 技术文档
 
+如果你只需要一份新手指南，请先阅读 [GUIA_USUARIO_ZH-CN.md](GUIA_USUARIO_ZH-CN.md)。
+
+## 推荐阅读路径
+
+- 最终用户: [GUIA_USUARIO_ZH-CN.md](GUIA_USUARIO_ZH-CN.md)
+- 部署与运维: [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUCCION_PRINCIPIANTES.md) -> [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md)
+- 安装与测试: [SETUP.md](SETUP.md) + [TESTING.md](TESTING.md)
+- 文档总入口: [README.md](README.md)
+
 ## 架构概述
 
 AMEFA是一个智能医疗咨询平台，连接：
@@ -23,10 +32,15 @@ AMEFA是一个智能医疗咨询平台，连接：
 
 | 路由 | 方法 | 输入 | 输出 | 说明 |
 |------|------|------|------|------|
-| `/health` | GET | — | `{"status":"ok"}` | 无认证 |
-| `/auth/token` | POST | device_id | access_token | Device-ID头必需 |
-| `/consult/audio` | POST | base64 PCM + prompt | ConsultResult | STT→RAG→LLM→TTS流程 |
-| `/consult/image` | POST | base64 JPEG + prompt | ConsultResult | OCR→RAG→LLM→TTS流程 |
+| `/health` | GET | — | `{"status":"ok"}` | Public liveness |
+| `/auth/token` | POST | JSON body `{subject}` | TokenResponse | Issues bearer token |
+| `/audio` | POST | AudioPayload: `device_id`, `timestamp`, `sample_rate`, `channels`, `audio_base64` | AudioResult | JWT required |
+| `/image` | POST | ImagePayload: `device_id`, `timestamp`, `format`, `image_base64` | ImageResult | JWT required |
+| `/consult/audio` | POST | ConsultAudioPayload: `device_id`, `timestamp`, `language`, `query_type`, `audio_base64`, `transcript_hint?` | ConsultResult | JWT required |
+| `/consult/image` | POST | ConsultImagePayload: `device_id`, `timestamp`, `language`, `query_type`, `format`, `image_base64`, `question?`, `ocr_hint?` | ConsultResult | JWT required |
+| `/consult/{id}` | GET | consult_id | ConsultResult | JWT required |
+| `/consult/{id}/tts` | GET | consult_id | audio/wav | TTS enabled and JWT required |
+| `/metrics` | GET | JWT Bearer | Prometheus text | Protected metrics |
 
 **服务 (app/services/):**
 
@@ -105,7 +119,7 @@ loop() {
 
 | 服务 | 端口 | 职责 |
 |------|------|------|
-| Prometheus | 9090 | 抓取FastAPI指标@ :8000/metrics |
+| Prometheus | 9090 | 抓取FastAPI指标@ :8000/metrics (JWT保护) |
 | Alertmanager | 9093 | 告警评估和路由 |
 | Grafana | 3000 | 仪表板+告警规则 |
 

@@ -3,24 +3,25 @@
 Este README principal funciona como menu del repositorio.
 La documentacion de uso para usuarios finales esta separada por idioma.
 
-## Empieza Aqui
+## Empieza Segun Tu Rol
 
-1. Elige tu idioma.
-2. Si eres principiante, empieza por [GUIA_USUARIO_ES.md](GUIA_USUARIO_ES.md).
-3. Luego revisa la documentacion tecnica del idioma que prefieras.
-4. Usa la seccion de pruebas para validar tu despliegue.
+- Usuario final (sin perfil tecnico): usa la guia de usuario de tu idioma.
+- Operador de despliegue (staging/produccion): comienza por [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUCCION_PRINCIPIANTES.md) y luego [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md).
+- Mantenedor tecnico (backend, observabilidad, tests): usa el README tecnico del idioma y complementa con [SETUP.md](SETUP.md) y [TESTING.md](TESTING.md).
 
-## Guias Por Idioma
+## Idiomas Disponibles (Usuario + Tecnico)
 
-- Espanol: [README.es.md](README.es.md)
-- English: [README.en.md](README.en.md)
-- Francais: [README.fr.md](README.fr.md)
-- Deutsch: [README.de.md](README.de.md)
-- Italiano: [README.it.md](README.it.md)
-- Portugues: [README.pt.md](README.pt.md)
-- 中文 (简体): [README.zh-CN.md](README.zh-CN.md)
-- हिन्दी: [README.hi.md](README.hi.md)
-- العربية: [README.ar.md](README.ar.md)
+| Idioma | Guia de usuario | README tecnico |
+|--------|------------------|----------------|
+| Espanol | [GUIA_USUARIO_ES.md](GUIA_USUARIO_ES.md) | [README.es.md](README.es.md) |
+| English | [GUIA_USUARIO_EN.md](GUIA_USUARIO_EN.md) | [README.en.md](README.en.md) |
+| Francais | [GUIA_USUARIO_FR.md](GUIA_USUARIO_FR.md) | [README.fr.md](README.fr.md) |
+| Deutsch | [GUIA_USUARIO_DE.md](GUIA_USUARIO_DE.md) | [README.de.md](README.de.md) |
+| Italiano | [GUIA_USUARIO_IT.md](GUIA_USUARIO_IT.md) | [README.it.md](README.it.md) |
+| Portugues | [GUIA_USUARIO_PT.md](GUIA_USUARIO_PT.md) | [README.pt.md](README.pt.md) |
+| 中文 (简体) | [GUIA_USUARIO_ZH-CN.md](GUIA_USUARIO_ZH-CN.md) | [README.zh-CN.md](README.zh-CN.md) |
+| हिन्दी | [GUIA_USUARIO_HI.md](GUIA_USUARIO_HI.md) | [README.hi.md](README.hi.md) |
+| العربية | [GUIA_USUARIO_AR.md](GUIA_USUARIO_AR.md) | [README.ar.md](README.ar.md) |
 
 ## Contenido Del Repositorio
 
@@ -34,7 +35,8 @@ La documentacion de uso para usuarios finales esta separada por idioma.
 
 ## Documentos Tecnicos Clave
 
-- [GUIA_USUARIO_ES.md](GUIA_USUARIO_ES.md): guia maestra para usuarios inexpertos.
+- Guias de usuario y README tecnicos por idioma: ver tabla en "Idiomas Disponibles (Usuario + Tecnico)".
+- [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUCCION_PRINCIPIANTES.md): ruta simple para seguir las fases de produccion.
 - [SETUP.md](SETUP.md): instalacion tecnica detallada.
 - [TESTING.md](TESTING.md): suites de prueba y criterios de salida.
 - [BACKEND_GUIDE.md](BACKEND_GUIDE.md): configuracion avanzada backend.

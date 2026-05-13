@@ -1,5 +1,14 @@
 ﻿# AMEFA (Assistente Medico Familiare) — Documentazione Tecnica
 
+Se ti serve solo una guida per principianti, inizia da [GUIA_USUARIO_IT.md](GUIA_USUARIO_IT.md).
+
+## Percorso Consigliato
+
+- Utente finale: [GUIA_USUARIO_IT.md](GUIA_USUARIO_IT.md)
+- Deploy/operazioni: [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUCCION_PRINCIPIANTES.md) -> [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md)
+- Setup e test: [SETUP.md](SETUP.md) + [TESTING.md](TESTING.md)
+- Portale documentazione completo: [README.md](README.md)
+
 ## Panoramica dell''Architettura
 
 AMEFA è una piattaforma intelligente di consulto medico che collega:
@@ -23,10 +32,15 @@ AMEFA è una piattaforma intelligente di consulto medico che collega:
 
 | Rotta | Metodo | Input | Output | Note |
 |-------|--------|-------|--------|------|
-| `/health` | GET | — | `{"status":"ok"}` | Senza auth |
-| `/auth/token` | POST | device_id | access_token | Device-ID header richiesto |
-| `/consult/audio` | POST | base64 PCM + prompt | ConsultResult | Flusso STT→RAG→LLM→TTS |
-| `/consult/image` | POST | base64 JPEG + prompt | ConsultResult | Flusso OCR→RAG→LLM→TTS |
+| `/health` | GET | — | `{"status":"ok"}` | Public liveness |
+| `/auth/token` | POST | JSON body `{subject}` | TokenResponse | Issues bearer token |
+| `/audio` | POST | AudioPayload: `device_id`, `timestamp`, `sample_rate`, `channels`, `audio_base64` | AudioResult | JWT required |
+| `/image` | POST | ImagePayload: `device_id`, `timestamp`, `format`, `image_base64` | ImageResult | JWT required |
+| `/consult/audio` | POST | ConsultAudioPayload: `device_id`, `timestamp`, `language`, `query_type`, `audio_base64`, `transcript_hint?` | ConsultResult | JWT required |
+| `/consult/image` | POST | ConsultImagePayload: `device_id`, `timestamp`, `language`, `query_type`, `format`, `image_base64`, `question?`, `ocr_hint?` | ConsultResult | JWT required |
+| `/consult/{id}` | GET | consult_id | ConsultResult | JWT required |
+| `/consult/{id}/tts` | GET | consult_id | audio/wav | TTS enabled and JWT required |
+| `/metrics` | GET | JWT Bearer | Prometheus text | Protected metrics |
 
 **Servizi (app/services/):**
 
@@ -105,7 +119,7 @@ loop() {
 
 | Servizio | Porta | Responsabilita |
 |----------|-------|-----------------|
-| Prometheus | 9090 | Scraping metriche FastAPI @ :8000/metrics |
+| Prometheus | 9090 | Scraping metriche FastAPI @ :8000/metrics (protetto da JWT) |
 | Alertmanager | 9093 | Valutazione e routing avvisi |
 | Grafana | 3000 | Dashboard + regole avvisi |
 

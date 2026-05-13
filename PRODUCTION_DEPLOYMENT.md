@@ -1,5 +1,7 @@
 # Production Deployment: Release 04dac0e (May 14, 2026)
 
+Si eres principiante, empieza por [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUCCION_PRINCIPIANTES.md) y vuelve aqui solo si necesitas los comandos exactos.
+
 ## Resumen de Cambios
 - **Commit:** 04dac0e - perf: optimize backend/android services and align breaker/docs profiles
 - **Archivos modificados:** 28 (635 insertados, 309 eliminados)

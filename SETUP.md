@@ -3,13 +3,72 @@
 Complete step-by-step instructions for getting started with the project.
 
 **Table of Contents**
-1. [Prerequisites](#prerequisites)
-2. [One-Time Setup](#step-2-one-time-setup)
-3. [Configuration (Environment Variables)](#configuration-environment-variables)
-4. [Start Backend](#step-3-start-backend)
-5. [OCR Engine Selection](#ocr-engine-selection)
-6. [Android Build](#building-android-app-optional)
-7. [Troubleshooting](#troubleshooting)
+1. [Quick Start (5 Minutes)](#quick-start-5-minutes)
+2. [Setup Guides by Language](#setup-guides-by-language)
+3. [Prerequisites](#prerequisites)
+4. [Configuration (Environment Variables)](#configuration-environment-variables)
+5. [Step 1: Clone the Repository](#step-1-clone-the-repository)
+6. [Step 2: One-Time Setup](#step-2-one-time-setup)
+7. [Step 3: Start Backend](#step-3-start-backend)
+8. [OCR Engine Selection](#ocr-engine-selection)
+9. [Building Android App (Optional)](#building-android-app-optional)
+10. [Troubleshooting](#troubleshooting)
+
+---
+
+## Quick Start (5 Minutes)
+
+If you just want to run the backend quickly:
+
+```bash
+# 1) Clone
+git clone https://github.com/joseangelalvarez/Amefa.git
+cd Amefa
+
+# 2) One-time setup
+# Windows
+setup.bat
+
+# Linux/macOS
+bash setup.sh
+
+# 3) Start
+# Windows
+start.bat
+
+# Linux/macOS
+bash start.sh
+```
+
+Verify:
+
+```bash
+curl http://localhost:8000/health
+```
+
+Expected:
+
+```json
+{"status":"ok"}
+```
+
+---
+
+## Multi-Language User Guides
+
+For non-technical users, use the beginner user guides available in multiple languages:
+
+- [GUIA_USUARIO_ES.md](GUIA_USUARIO_ES.md) — Spanish
+- [GUIA_USUARIO_EN.md](GUIA_USUARIO_EN.md) — English
+- [GUIA_USUARIO_FR.md](GUIA_USUARIO_FR.md) — French
+- [GUIA_USUARIO_DE.md](GUIA_USUARIO_DE.md) — German
+- [GUIA_USUARIO_IT.md](GUIA_USUARIO_IT.md) — Italian
+- [GUIA_USUARIO_PT.md](GUIA_USUARIO_PT.md) — Portuguese
+- [GUIA_USUARIO_ZH-CN.md](GUIA_USUARIO_ZH-CN.md) — Chinese (Simplified)
+- [GUIA_USUARIO_HI.md](GUIA_USUARIO_HI.md) — Hindi
+- [GUIA_USUARIO_AR.md](GUIA_USUARIO_AR.md) — Arabic
+
+These guides include everything needed to get AMEFA running: backend installation, ESP32 firmware, Android app, and daily usage.
 
 ---
 
@@ -746,70 +805,6 @@ docker compose -f docker-compose.prod.yml logs backend --tail 20
 
 ---
 
-### Python: "command not found"
-
-**Windows:** Python might not be in PATH
-```powershell
-# Find Python installation
-Get-Command python
-# Or use full path
-C:\Users\YourName\AppData\Local\Programs\Python\Python312\python.exe --version
-```
-
-**Linux/macOS:** Use `python3` instead of `python`
-```bash
-python3 --version
-# Make alias (optional)
-alias python=python3
-```
-
-### Docker: "Docker daemon is not running"
-
-- Windows: Open Docker Desktop application
-- macOS: Open Docker.app from Applications folder
-- Linux: `sudo systemctl start docker`
-
-### Backend won't start: "Port 8000 already in use"
-
-```powershell
-# Windows - Find what's using port 8000
-netstat -ano | findstr 8000
-
-# Linux/macOS
-lsof -i :8000
-
-# Kill the process or choose different port
-```
-
-### Virtual environment not activating
-
-```powershell
-# Windows - Fix execution policy
-Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-
-# Then activate manually
-.\.venv\Scripts\Activate.ps1
-```
-
-### Backend shows "Connection refused"
-
-- Wait 30 seconds (services need time to boot)
-- Check Docker is running: `docker ps`
-- View logs: `docker compose logs backend`
-
-### Java not found (for Android)
-
-```bash
-# Windows - Set Java path
-$env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-17.0.19.10-hotspot'
-$env:Path="$env:JAVA_HOME\bin;$env:Path"
-
-# Linux/macOS
-export JAVA_HOME=/usr/libexec/java_home -v 17
-```
-
----
-
 ## What Each Folder Contains
 
 | Folder | Purpose |
@@ -819,7 +814,7 @@ export JAVA_HOME=/usr/libexec/java_home -v 17
 | `esp32_firmware/` | Microcontroller code (C++) |
 | `docs/` | API documentation |
 | `scripts/` | Helper scripts for building/running |
-| `healthcare-device-platform/` | Docker compose and nginx config |
+| `docker-compose.prod.yml` + `nginx.conf` | Production stack and reverse proxy config |
 
 ---
 

@@ -1,5 +1,14 @@
 ﻿# AMEFA (مساعد طبي عائلي) — التوثيق التقني
 
+إذا كنت تحتاج فقط إلى دليل للمبتدئين، فابدأ بـ [GUIA_USUARIO_AR.md](GUIA_USUARIO_AR.md).
+
+## المسار الموصى به
+
+- المستخدم النهائي: [GUIA_USUARIO_AR.md](GUIA_USUARIO_AR.md)
+- النشر والتشغيل: [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUCCION_PRINCIPIANTES.md) -> [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md)
+- الإعداد والاختبارات: [SETUP.md](SETUP.md) + [TESTING.md](TESTING.md)
+- بوابة التوثيق الرئيسية: [README.md](README.md)
+
 ## نظرة عامة على الهندسة المعمارية
 
 AMEFA هي منصة استشارة طبية ذكية تربط:
@@ -23,10 +32,15 @@ AMEFA هي منصة استشارة طبية ذكية تربط:
 
 | مسار | طريقة | الإدخال | الإخراج | الملاحظات |
 |------|------|--------|---------|-----------|
-| `/health` | GET | — | `{"status":"ok"}` | بدون مصادقة |
-| `/auth/token` | POST | device_id | access_token | Device-ID header مطلوب |
-| `/consult/audio` | POST | base64 PCM + prompt | ConsultResult | تدفق STT→RAG→LLM→TTS |
-| `/consult/image` | POST | base64 JPEG + prompt | ConsultResult | تدفق OCR→RAG→LLM→TTS |
+| `/health` | GET | — | `{"status":"ok"}` | Public liveness |
+| `/auth/token` | POST | JSON body `{subject}` | TokenResponse | Issues bearer token |
+| `/audio` | POST | AudioPayload: `device_id`, `timestamp`, `sample_rate`, `channels`, `audio_base64` | AudioResult | JWT required |
+| `/image` | POST | ImagePayload: `device_id`, `timestamp`, `format`, `image_base64` | ImageResult | JWT required |
+| `/consult/audio` | POST | ConsultAudioPayload: `device_id`, `timestamp`, `language`, `query_type`, `audio_base64`, `transcript_hint?` | ConsultResult | JWT required |
+| `/consult/image` | POST | ConsultImagePayload: `device_id`, `timestamp`, `language`, `query_type`, `format`, `image_base64`, `question?`, `ocr_hint?` | ConsultResult | JWT required |
+| `/consult/{id}` | GET | consult_id | ConsultResult | JWT required |
+| `/consult/{id}/tts` | GET | consult_id | audio/wav | TTS enabled and JWT required |
+| `/metrics` | GET | JWT Bearer | Prometheus text | Protected metrics |
 
 **الخدمات (app/services/):**
 
@@ -105,7 +119,7 @@ loop() {
 
 | الخدمة | المنفذ | المسؤولية |
 |--------|--------|-----------|
-| Prometheus | 9090 | كشط مقاييس FastAPI @ :8000/metrics |
+| Prometheus | 9090 | كشط مقاييس FastAPI @ :8000/metrics (محمي بـ JWT) |
 | Alertmanager | 9093 | تقييم التنبيهات والتوجيه |
 | Grafana | 3000 | لوحات المعلومات + قواعد التنبيهات |
 

@@ -25,11 +25,12 @@ Archivo principal:
 
 Cobertura esperada:
 
-- formato request/response
-- tipado de campos
-- validacion Base64 NO_WRAP
-- validacion de timestamps
-- rutas de auth y consultas
+- formato request/response de `/auth/token`, `/consult/audio`, `/consult/image` y `/consult/{id}`
+- tipado de campos y campos extra rechazados con `extra="forbid"`
+- validacion Base64 NO_WRAP (sin saltos de linea)
+- validacion de timestamps Unix enteros
+- contrato de `subject` en `/auth/token`
+- contrato de `device_id`, `timestamp`, `language`, `query_type`, `audio_base64` y `image_base64` en consults
 
 ## 3. Unit tests de services
 
@@ -39,7 +40,16 @@ Usar para cambios internos de logica:
 - RAG runtime: `backend/tests/test_rag_service.py`
 - OCR / consult pipeline: `backend/tests/test_consult.py`
 
-## 4. Android
+## 4. Tests de endpoints y seguridad
+
+Usar cuando cambian rutas, permisos o metricas:
+
+- Audio ingest: `backend/tests/test_audio.py`
+- Image ingest: `backend/tests/test_image.py`
+- Auth + JWT en `/audio`: `backend/tests/test_auth.py`
+- `/metrics` protegido por JWT: `backend/tests/test_health.py`
+
+## 5. Android
 
 Desde `android_client`:
 
@@ -53,7 +63,7 @@ Notas:
 - Los tests instrumentados viven en `android_client/app/src/androidTest`.
 - Ver resultado de unit tests en `android_client/app/build/test-results/testDebugUnitTest`.
 
-## 5. Firmware ESP32
+## 6. Firmware ESP32
 
 Desde `esp32_firmware`:
 
@@ -61,16 +71,16 @@ Desde `esp32_firmware`:
 pio test
 ```
 
-## 6. Criterio de salida minima
+## 7. Criterio de salida minima
 
 Un cambio se considera listo cuando:
 
 1. Pasa `backend/tests` completo.
-2. Si toca contratos API, pasa `test_api_contract.py`.
+2. Si toca contratos API, pasa `test_api_contract.py` y, si aplica, `test_audio.py`, `test_image.py` y `test_health.py`.
 3. Si toca Android, pasa unit tests + build APK.
 4. No introduce nuevos errores de lint/sintaxis.
 
-## 7. Troubleshooting rapido
+## 8. Troubleshooting rapido
 
 ### ModuleNotFoundError en tests
 
@@ -86,6 +96,8 @@ Asegurar variables de entorno validas antes de correr tests:
 
 - `JWT_SECRET`
 - `JWT_PREVIOUS_SECRET`
+
+La suite de salud/metricas espera que `/metrics` responda solo con JWT valido.
 
 ### Tests inestables por recursos HTTP
 

@@ -1,5 +1,14 @@
 ﻿# AMEFA (Assistant Medical Familial) — Documentation Technique
 
+Si tu veux un guide debutant, commence par [GUIA_USUARIO_FR.md](GUIA_USUARIO_FR.md).
+
+## Parcours Recommande
+
+- Utilisateur final: [GUIA_USUARIO_FR.md](GUIA_USUARIO_FR.md)
+- Deploiement/operations: [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUCCION_PRINCIPIANTES.md) -> [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md)
+- Installation et tests: [SETUP.md](SETUP.md) + [TESTING.md](TESTING.md)
+- Portail principal de documentation: [README.md](README.md)
+
 ## Vision Generale de l''Architecture
 
 AMEFA est une plateforme intelligente de consultation medicale connectant:
@@ -23,10 +32,15 @@ AMEFA est une plateforme intelligente de consultation medicale connectant:
 
 | Route | Methode | Entree | Sortie | Notes |
 |-------|---------|--------|--------|-------|
-| `/health` | GET | — | `{"status":"ok"}` | Sans auth |
-| `/auth/token` | POST | device_id | access_token | Device-ID header requis |
-| `/consult/audio` | POST | base64 PCM + prompt | ConsultResult | Flux STT→RAG→LLM→TTS |
-| `/consult/image` | POST | base64 JPEG + prompt | ConsultResult | Flux OCR→RAG→LLM→TTS |
+| `/health` | GET | — | `{"status":"ok"}` | Public liveness |
+| `/auth/token` | POST | JSON body `{subject}` | TokenResponse | Issues bearer token |
+| `/audio` | POST | AudioPayload: `device_id`, `timestamp`, `sample_rate`, `channels`, `audio_base64` | AudioResult | JWT required |
+| `/image` | POST | ImagePayload: `device_id`, `timestamp`, `format`, `image_base64` | ImageResult | JWT required |
+| `/consult/audio` | POST | ConsultAudioPayload: `device_id`, `timestamp`, `language`, `query_type`, `audio_base64`, `transcript_hint?` | ConsultResult | JWT required |
+| `/consult/image` | POST | ConsultImagePayload: `device_id`, `timestamp`, `language`, `query_type`, `format`, `image_base64`, `question?`, `ocr_hint?` | ConsultResult | JWT required |
+| `/consult/{id}` | GET | consult_id | ConsultResult | JWT required |
+| `/consult/{id}/tts` | GET | consult_id | audio/wav | TTS enabled and JWT required |
+| `/metrics` | GET | JWT Bearer | Prometheus text | Protected metrics |
 
 **Services (app/services/):**
 
@@ -61,7 +75,7 @@ _STAGE_BUDGETS = {
 
 - `ai_stage_duration_seconds` (histogram): latence par etape
 - `ai_consult_degraded_total` (counter): consultations avec etapes sautees
-- `ai_circuit_breaker_events` (counter): evenements circuit breaker
+- `ai_circuit_breaker_events_total` (counter): evenements circuit breaker
 - `ai_input_size` (histogram): octets entree (audio/image)
 - `ai_ocr_fallback_counter` (counter): tentatives fallback OCR
 
@@ -113,7 +127,7 @@ loop() {
 
 | Service | Port | Responsabilite |
 |---------|------|-----------------|
-| Prometheus | 9090 | Scraping metriques FastAPI @ :8000/metrics |
+| Prometheus | 9090 | Scraping metriques FastAPI @ :8000/metrics (protege par JWT) |
 | Alertmanager | 9093 | Evaluation et routage alertes |
 | Grafana | 3000 | Dashboards + regles alertes |
 
