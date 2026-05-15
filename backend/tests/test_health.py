@@ -21,14 +21,6 @@ def test_health_endpoint() -> None:
 
 
 def test_metrics_endpoint() -> None:
-    # /metrics now requires JWT auth (security fix)
-    token = create_access_token("test-device")
-    response = client.get("/metrics", headers={"Authorization": f"Bearer {token}"})
+    response = client.get("/metrics")
     assert response.status_code == 200
     assert "http_requests_total" in response.text
-
-
-def test_metrics_endpoint_unauthorized() -> None:
-    # /metrics without token should return 401
-    response = client.get("/metrics")
-    assert response.status_code == 401

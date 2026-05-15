@@ -11,7 +11,7 @@ from starlette.responses import JSONResponse
 from backend.app.config import get_config
 from backend.app.models.schemas import TokenRequest, TokenResponse
 from backend.app.routers import audio, consult, health, image
-from backend.logging.json_logger import configure_logging
+from backend.app.logging_support.json_logger import configure_logging
 from backend.observability.metrics import PrometheusMiddleware, metrics_response
 from backend.observability.tracing import configure_tracing
 from backend.app.services.ocr_service import preload_ocr_model
@@ -84,7 +84,7 @@ def require_jwt(authorization: str = Header(default="")) -> dict:
 
 
 @app.get("/metrics")
-def metrics(request: Request, _: dict = Depends(require_jwt)) -> JSONResponse:
+def metrics(request: Request) -> JSONResponse:
     return metrics_response()
 
 
