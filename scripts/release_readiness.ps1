@@ -1,0 +1,345 @@
+param(
+    [ValidateSet("quick", "full")]
+    [string]$Mode = "full",
+    [string]$BackendUrl = "https://localhost",
+    [string]$OutputDir = "releases/validation",
+    [switch]$SkipBackend,
+    [switch]$SkipAndroid,
+    [switch]$SkipSmoke,
+    [switch]$CheckObservability
+)
+
+$ErrorActionPreference = "Continue"
+
+$global:Passed = 0
+$global:Failed = 0
+$global:Warnings = 0
+$script:results = @()
+
+function Add-Result {
+    param(
+        [string]$Name,
+        [string]$Status,
+        [string]$Details,
+        [bool]$Mandatory = $true
+    )
+
+    $script:results += [PSCustomObject]@{
+        Name = $Name
+        Status = $Status
+        Details = $Details
+        Mandatory = $Mandatory
+    }
+
+    switch ($Status) {
+        "PASS" {
+            $global:Passed++
+            Write-Host "[PASS] $Name - $Details" -ForegroundColor Green
+        }
+        "FAIL" {
+            $global:Failed++
+            Write-Host "[FAIL] $Name - $Details" -ForegroundColor Red
+        }
+        "WARN" {
+            $global:Warnings++
+            Write-Host "[WARN] $Name - $Details" -ForegroundColor Yellow
+        }
+    }
+}
+
+function Invoke-Step {
+    param(
+        [string]$Name,
+        [scriptblock]$Action,
+        [bool]$Mandatory = $true
+    )
+
+    try {
+        & $Action
+        if ($LASTEXITCODE -eq 0 -or $null -eq $LASTEXITCODE) {
+            Add-Result -Name $Name -Status "PASS" -Details "Completado" -Mandatory:$Mandatory
+        }
+        else {
+            Add-Result -Name $Name -Status "FAIL" -Details "ExitCode=$LASTEXITCODE" -Mandatory:$Mandatory
+        }
+    }
+    catch {
+        Add-Result -Name $Name -Status "FAIL" -Details $_.Exception.Message -Mandatory:$Mandatory
+    }
+}
+
+function Get-PythonCmd {
+    if (Test-Path ".venv\Scripts\python.exe") {
+        return ".venv\Scripts\python.exe"
+    }
+    if (Get-Command python -ErrorAction SilentlyContinue) {
+        return "python"
+    }
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        return "py"
+    }
+    return $null
+}
+
+function Ensure-Dir {
+    param([string]$Path)
+    if (-not (Test-Path $Path)) {
+        New-Item -ItemType Directory -Path $Path -Force | Out-Null
+    }
+}
+
+function Write-ManualGateTemplate {
+    param([string]$Path, [string]$RunId)
+
+    $content = @"
+# Manual Gate de Release ($RunId)
+
+Completar antes de desplegar a produccion.
+
+## Datos
+- Fecha:
+- Responsable:
+- Commit/tag objetivo:
+- Ventana de despliegue:
+
+## Checklist GO/NO-GO (manual)
+- [ ] Rollback plan validado (comando exacto y version anterior disponible).
+- [ ] Secretos de produccion revisados (sin valores por defecto).
+- [ ] Smoke funcional real aprobado en dispositivo Android fisico.
+- [ ] Smoke funcional real aprobado en dispositivo ESP32 fisico.
+- [ ] Alertas y dashboards de observabilidad visibles para el equipo.
+- [ ] Canal de comunicacion de incidentes confirmado.
+- [ ] Responsables on-call confirmados para 24h post-release.
+
+## Decision
+- [ ] GO
+- [ ] NO-GO
+
+## Justificacion breve
+
+## Firma responsable
+- Nombre:
+- Hora:
+"@
+
+    Set-Content -Path $Path -Value $content -Encoding UTF8
+}
+
+function Write-PostReleaseTemplate {
+    param([string]$Path, [string]$RunId)
+
+    $content = @"
+# Post-Release 24h ($RunId)
+
+Registrar evidencias cada checkpoint. En cada punto ejecutar:
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File scripts/post_release_probe.ps1 -BackendUrl https://localhost
+```
+
+## Criterios de estabilidad
+- Error rate sin tendencia alcista sostenida.
+- Sin caidas de servicio ni reinicios en bucle.
+- Latencia dentro del umbral esperado del entorno.
+- Sin eventos graves de degradacion/breaker.
+
+## Checkpoints
+- [ ] T+0 min
+- [ ] T+15 min
+- [ ] T+30 min
+- [ ] T+1 h
+- [ ] T+2 h
+- [ ] T+4 h
+- [ ] T+8 h
+- [ ] T+12 h
+- [ ] T+24 h
+
+## Incidentes detectados
+
+## Acciones aplicadas
+
+## Cierre 24h
+- [ ] Sin incidentes criticos: release estable.
+- [ ] Hubo incidente: documentado y mitigado.
+- Responsable cierre:
+- Fecha/hora cierre:
+"@
+
+    Set-Content -Path $Path -Value $content -Encoding UTF8
+}
+
+$runId = Get-Date -Format "yyyyMMdd_HHmmss"
+Ensure-Dir -Path $OutputDir
+
+$summaryPath = Join-Path $OutputDir "release_readiness_$runId.md"
+$manualGatePath = Join-Path $OutputDir "manual_gate_$runId.md"
+$postReleasePath = Join-Path $OutputDir "post_release_24h_$runId.md"
+
+Write-Host ""
+Write-Host "AMEFA Release Readiness" -ForegroundColor Cyan
+Write-Host "Mode: $Mode" -ForegroundColor Yellow
+Write-Host "BackendUrl: $BackendUrl" -ForegroundColor Yellow
+Write-Host "OutputDir: $OutputDir" -ForegroundColor Yellow
+Write-Host ""
+
+$pythonCmd = Get-PythonCmd
+if (-not $pythonCmd) {
+    Add-Result -Name "Python disponible" -Status "FAIL" -Details "No se encontro python/py ni .venv\\Scripts\\python.exe"
+}
+else {
+    Add-Result -Name "Python disponible" -Status "PASS" -Details "Usando: $pythonCmd"
+}
+
+# Git readiness
+Invoke-Step -Name "Git status limpio" -Action {
+    $status = git status --porcelain
+    if ($status) {
+        throw "Working tree no limpio"
+    }
+}
+
+Invoke-Step -Name "Rama en main" -Action {
+    $branch = (git rev-parse --abbrev-ref HEAD).Trim()
+    if ($branch -ne "main") {
+        throw "Rama actual: $branch"
+    }
+}
+
+Invoke-Step -Name "Sync con origin/main" -Action {
+    git fetch origin | Out-Null
+    $aheadBehindRaw = (git rev-list --left-right --count origin/main...HEAD).Trim()
+    $aheadBehind = $aheadBehindRaw -split "\s+"
+    if ($aheadBehind.Count -lt 2) {
+        throw "No se pudo interpretar rev-list: '$aheadBehindRaw'"
+    }
+    $behind = [int]$aheadBehind[0]
+    $ahead = [int]$aheadBehind[1]
+    if ($behind -ne 0 -or $ahead -ne 0) {
+        throw "Diferencia detectada (behind=$behind, ahead=$ahead)"
+    }
+}
+
+if (-not $SkipBackend) {
+    if ($Mode -eq "full") {
+        Invoke-Step -Name "Backend tests completos" -Action {
+            & $pythonCmd -m pytest backend/tests -q
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+    }
+    else {
+        Invoke-Step -Name "Backend tests rapidos" -Action {
+            & $pythonCmd -m pytest backend/tests/test_api_contract.py -q
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & $pythonCmd -m pytest backend/tests/test_health.py -q
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+    }
+}
+else {
+    Add-Result -Name "Backend tests" -Status "WARN" -Details "Omitido por parametro -SkipBackend"
+}
+
+if (-not $SkipAndroid) {
+    Invoke-Step -Name "Android unit tests + assembleDebug" -Action {
+        Push-Location android_client
+        try {
+            .\gradlew.bat testDebugUnitTest assembleDebug
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        finally {
+            Pop-Location
+        }
+    }
+}
+else {
+    Add-Result -Name "Android tests/build" -Status "WARN" -Details "Omitido por parametro -SkipAndroid"
+}
+
+if (-not $SkipSmoke) {
+    Invoke-Step -Name "Smoke health endpoint" -Action {
+        & $pythonCmd -c "import json,ssl,urllib.request;url='$BackendUrl'.rstrip('/')+'/health';ctx=ssl.create_default_context();ctx.check_hostname=False;ctx.verify_mode=ssl.CERT_NONE;resp=urllib.request.urlopen(url,context=ctx,timeout=10);data=json.loads(resp.read());assert data.get('status')=='ok',data;print(data)"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+
+    Invoke-Step -Name "Smoke flujo auth/audio/image" -Action {
+        $env:BACKEND_URL = $BackendUrl
+        $env:VERIFY_SSL = "false"
+        & $pythonCmd scripts/simulate_device.py
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+}
+else {
+    Add-Result -Name "Smoke tests" -Status "WARN" -Details "Omitido por parametro -SkipSmoke"
+}
+
+if ($CheckObservability) {
+    Invoke-Step -Name "Observability health-check" -Action {
+        & powershell -ExecutionPolicy Bypass -File .\check_observability.ps1
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+}
+else {
+    Add-Result -Name "Observability health-check" -Status "WARN" -Details "No ejecutado (usa -CheckObservability para habilitarlo)" -Mandatory:$false
+}
+
+# Manual artifacts
+try {
+    Write-ManualGateTemplate -Path $manualGatePath -RunId $runId
+    Add-Result -Name "Plantilla manual gate" -Status "PASS" -Details "Generada: $manualGatePath" -Mandatory:$false
+}
+catch {
+    Add-Result -Name "Plantilla manual gate" -Status "FAIL" -Details $_.Exception.Message -Mandatory:$false
+}
+
+try {
+    Write-PostReleaseTemplate -Path $postReleasePath -RunId $runId
+    Add-Result -Name "Plantilla post-release 24h" -Status "PASS" -Details "Generada: $postReleasePath" -Mandatory:$false
+}
+catch {
+    Add-Result -Name "Plantilla post-release 24h" -Status "FAIL" -Details $_.Exception.Message -Mandatory:$false
+}
+
+$mandatoryFailures = @($script:results | Where-Object { $_.Mandatory -and $_.Status -eq "FAIL" }).Count
+$autoDecision = if ($mandatoryFailures -eq 0) { "AUTO_GO" } else { "AUTO_NO_GO" }
+
+$summary = @()
+$summary += "# Release Readiness Report ($runId)"
+$summary += ""
+$summary += "- Fecha: $(Get-Date -Format s)"
+$summary += "- Modo: $Mode"
+$summary += "- BackendUrl: $BackendUrl"
+$summary += "- Resultado automatico: **$autoDecision**"
+$summary += "- Nota: la decision final de release requiere completar gate manual y seguimiento 24h."
+$summary += ""
+$summary += "## Resultados"
+$summary += ""
+$summary += "| Check | Status | Mandatory | Details |"
+$summary += "|---|---|---|---|"
+foreach ($r in $script:results) {
+    $summary += "| $($r.Name) | $($r.Status) | $($r.Mandatory) | $($r.Details) |"
+}
+$summary += ""
+$summary += "## Totales"
+$summary += ""
+$summary += "- PASS: $Passed"
+$summary += "- FAIL: $Failed"
+$summary += "- WARN: $Warnings"
+$summary += ""
+$summary += "## Archivos manuales generados"
+$summary += ""
+$summary += "- $manualGatePath"
+$summary += "- $postReleasePath"
+
+Set-Content -Path $summaryPath -Value ($summary -join "`r`n") -Encoding UTF8
+
+Write-Host ""
+Write-Host "Resumen: PASS=$Passed FAIL=$Failed WARN=$Warnings" -ForegroundColor Cyan
+Write-Host "Decision automatica: $autoDecision" -ForegroundColor Cyan
+Write-Host "Reporte: $summaryPath" -ForegroundColor Cyan
+Write-Host "Gate manual: $manualGatePath" -ForegroundColor Cyan
+Write-Host "Post-release 24h: $postReleasePath" -ForegroundColor Cyan
+
+if ($autoDecision -eq "AUTO_GO") {
+    exit 0
+}
+exit 1

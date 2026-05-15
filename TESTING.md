@@ -148,3 +148,40 @@ Por defecto, ese archivo trae valores de STAGING.
 d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests/test_llm_service.py -q
 d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests/test_consult.py -q
 ```
+
+## 9. Release readiness automatizado (GO/NO-GO tecnico)
+
+Para validar una release de forma automatizada en Windows:
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File scripts/release_readiness.ps1 -Mode full -BackendUrl https://localhost -CheckObservability
+```
+
+Salida esperada:
+
+- reporte en `releases/validation/release_readiness_<timestamp>.md`
+- decision automatica `AUTO_GO` o `AUTO_NO_GO`
+- plantilla de gate manual en `releases/validation/manual_gate_<timestamp>.md`
+- plantilla de seguimiento 24h en `releases/validation/post_release_24h_<timestamp>.md`
+
+Notas:
+
+- `AUTO_GO` significa que pasaron pruebas tecnicas automatizadas.
+- La decision final de release requiere completar el gate manual y el seguimiento post-release.
+
+## 10. Probe manual post-release (24h)
+
+Durante las primeras 24 horas tras despliegue, ejecutar checkpoints periodicos:
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File scripts/post_release_probe.ps1 -BackendUrl https://localhost
+```
+
+Salida esperada:
+
+- reporte por checkpoint en `releases/validation/post_release/probe_<timestamp>.md`
+- estado `HEALTH_OK` cuando `/health` responde correctamente
+
+Frecuencia sugerida:
+
+- T+0 min, T+15 min, T+30 min, T+1 h, T+2 h, T+4 h, T+8 h, T+12 h y T+24 h.

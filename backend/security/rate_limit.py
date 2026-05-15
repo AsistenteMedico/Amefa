@@ -32,7 +32,9 @@ def _rate_limit_key_func(request: Request) -> str:
         proxy_ip = _client_ip_from_proxy_headers(request)
         if proxy_ip:
             return proxy_ip
-    return get_remote_address(request)
+    # SlowAPI expects a valid string key; if request.client is unavailable,
+    # fall back to a deterministic sentinel to avoid middleware crashes.
+    return get_remote_address(request) or "unknown-client"
 
 
 def build_limiter(max_requests_per_minute: int | None = None) -> Limiter:
