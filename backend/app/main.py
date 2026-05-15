@@ -84,7 +84,7 @@ def require_jwt(authorization: str = Header(default="")) -> dict:
 
 
 @app.get("/metrics")
-def metrics(_: dict = Depends(require_jwt)) -> JSONResponse:
+def metrics(request: Request, _: dict = Depends(require_jwt)) -> JSONResponse:
     return metrics_response()
 
 
@@ -98,5 +98,5 @@ app.include_router(secured_router)
 
 
 @app.get("/")
-def root() -> dict[str, str]:
+def root(_: Request) -> dict[str, str]:
     return {"service": "healthcare-device-backend", "env": cfg.app_env}
