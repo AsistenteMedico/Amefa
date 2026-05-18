@@ -25,8 +25,8 @@ jobs:
 
       - name: Run tests
         env:
-          JWT_SECRET: CHANGE_ME_SECRET
-          JWT_PREVIOUS_SECRET: CHANGE_ME_PREVIOUS_SECRET
+          JWT_SECRET: ci-secret-abcdefghijklmnopqrstuvwxyz-123456
+          JWT_PREVIOUS_SECRET: ci-prev-secret-abcdefghijklmnopqrstuvwxyz-654321
         run: pytest backend/tests -q
 
       - name: Install PlatformIO CLI (runner only)

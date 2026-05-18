@@ -1,0 +1,94 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      APP_ENV: staging
+      LOG_LEVEL: INFO
+      OTEL_ENABLED: "false"
+      JWT_SECRET: e2e-secret-abcdefghijklmnopqrstuvwxyz-123456
+      JWT_PREVIOUS_SECRET: e2e-prev-secret-abcdefghijklmnopqrstuvwxyz-654321
+      JWT_EXPIRES_SECONDS: "1800"
+      JWT_ADMIN_SUBJECTS: e2e-admin,loadtest-admin
+      CORS_ALLOWED_ORIGINS: https://127.0.0.1:18443,https://localhost:18443
+      RATE_LIMIT_PER_MINUTE: "240"
+      AI_PRELOAD_MODELS: "false"
+      AI_PRELOAD_HTTP_CLIENTS: "false"
+      AI_PRELOAD_STT: "false"
+      AI_PRELOAD_OCR: "false"
+      AI_PRELOAD_RAG: "false"
+      AI_STT_ENABLED: "false"
+      AI_OCR_ENABLED: "false"
+      AI_LLM_ENABLED: "false"
+      AI_TTS_ENABLED: "false"
+      AI_RAG_ENABLED: "true"
+      STORAGE_BACKEND: redis
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_REDIS_TTL_SECONDS: "900"
+      RAG_INDEX_PATH: /srv/rag/ameba_rag_faiss
+      AI_MODEL_CACHE_DIR: /srv/model_cache
+      HF_HOME: /srv/model_cache
+      XDG_CACHE_HOME: /srv/model_cache
+    ports:
+      - "18000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - model_cache:/srv/model_cache
+      - rag_shared:/srv/rag
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "18080:80"
+      - "18443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - cert_data:/etc/nginx/certs
+      - certbot_www:/var/www/certbot
+    command: >
+      /bin/sh -c "
+      apk add --no-cache openssl >/dev/null 2>&1;
+      if [ ! -f /etc/nginx/certs/fullchain.pem ] || [ ! -f /etc/nginx/certs/privkey.pem ]; then
+        mkdir -p /etc/nginx/certs;
+        openssl req -x509 -nodes -newkey rsa:2048 -days 7 -keyout /etc/nginx/certs/privkey.pem -out /etc/nginx/certs/fullchain.pem -subj '/CN=localhost';
+      fi;
+      nginx -g 'daemon off;'
+      "
+
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "16379:6379"
+    command: >
+      redis-server
+      --maxmemory 128mb
+      --maxmemory-policy allkeys-lru
+      --save ""
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  cert_data:
+  certbot_www:
+  model_cache:
+  redis_data:
+  rag_shared:

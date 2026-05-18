@@ -1,3 +1,5 @@
+import pytest
+
 from backend.app.config import AppConfig, get_config, reset_config_cache, set_config_for_tests
 
 
@@ -90,3 +92,32 @@ def test_set_config_for_tests_overrides_cached_config(monkeypatch):
     assert observed is expected
 
     reset_config_cache()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://169.254.169.254:80",
+        "http://postgres:5432",
+        "file:///etc/passwd",
+        "http://ollama:11434/api/generate",
+        "http://user:pass@ollama:11434",
+    ],
+)
+def test_app_config_rejects_disallowed_ollama_url(monkeypatch, url):
+    reset_config_cache()
+    _base_env(monkeypatch)
+    monkeypatch.setenv("AI_LLM_OLLAMA_URL", url)
+
+    with pytest.raises(ValueError, match="AI_LLM_OLLAMA_URL"):
+        AppConfig.from_env()
+
+
+def test_app_config_accepts_local_ollama_url(monkeypatch):
+    reset_config_cache()
+    _base_env(monkeypatch)
+    monkeypatch.setenv("AI_LLM_OLLAMA_URL", "http://localhost:11434/")
+
+    cfg = AppConfig.from_env()
+
+    assert cfg.llm.ollama_url == "http://localhost:11434"

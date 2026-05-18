@@ -323,7 +323,9 @@ storage = {}  # {consult_id: ConsultResult}
 
 ```python
 slowapi middleware: max 60 req/min por IP
+# /health exento para probes y validacion E2E
 # Configurable: RATE_LIMIT_PER_MINUTE
+# /auth/token: 20 req/min
 # Exceso: 429 Too Many Requests
 ```
 

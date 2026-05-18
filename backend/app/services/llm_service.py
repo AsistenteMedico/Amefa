@@ -7,7 +7,7 @@ from typing import Any, Protocol
 from collections.abc import Callable
 
 import httpx
-from backend.app.config import LLMConfig
+from backend.app.config import LLMConfig, _parse_ollama_url
 
 try:
     from backend.observability.metrics import AI_RETRY_COUNTER as _AI_RETRY_COUNTER
@@ -386,7 +386,11 @@ class LlmRuntime:
         citations: list[str],
     ) -> dict[str, Any] | None:
         cfg = get_llm_settings()
-        base_url = cfg.ollama_url
+        try:
+            base_url = _parse_ollama_url(cfg.ollama_url)
+        except ValueError as exc:
+            _log.error("LLM invalid AI_LLM_OLLAMA_URL=%s: %s", cfg.ollama_url, exc)
+            return None
         model = cfg.model
         retry_attempts = int(cfg.retry_attempts)
         retry_backoff_base = float(cfg.retry_backoff_seconds)

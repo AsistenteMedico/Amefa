@@ -83,7 +83,7 @@ loop()
 | HTTP | FastAPI 0.115 + Uvicorn | Puerto 8000 (interno), expuesto vía Nginx |
 | Seguridad | python-jose 3.3.0 | HS256, TTL 900 s, rotación de clave |
 | Validación | Pydantic v2 | `extra="forbid"`, `str_strip_whitespace=True` |
-| Rate limiting | slowapi 0.1.9 | 60 req/min global, 20 req/min en `/auth/token` |
+| Rate limiting | slowapi 0.1.9 | 60 req/min global, 20 req/min en `/auth/token`, `/health` exento |
 | CORS | FastAPI CORSMiddleware | Orígenes desde `CORS_ALLOWED_ORIGINS` env |
 | AI | `ai_engine.py` | Stub reemplazable — energía PCM / tamaño JPEG |
 | Storage | `storage.py` | In-memory thread-safe; disco opcional con `STORAGE_PERSIST=true` |

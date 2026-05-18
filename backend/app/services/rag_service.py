@@ -116,6 +116,11 @@ def preload_rag_index() -> None:
 
 
 def retrieve_context(query_type: str, query_text: str, top_k: int = 3) -> dict[str, object]:
+    """Retrieve the most relevant context chunks for a consult query.
+
+    FAISS is preferred when the embedding runtime is ready; otherwise the
+    function falls back to a lexical ranking over the bundled corpus.
+    """
     docs = _get_rag_docs()
     if not docs:
         return {"chunks": [], "citations": []}
@@ -152,6 +157,7 @@ def retrieve_context(query_type: str, query_text: str, top_k: int = 3) -> dict[s
 
 
 def summarize_context(query_type: str, transcript: str, ocr_text: str, rag_chunks: list[dict[str, object]]) -> str:
+    """Build a short context summary that will be sent to the LLM layer."""
     pieces: list[str] = []
     if transcript:
         pieces.append(f"Transcripcion: {transcript}")
@@ -174,6 +180,7 @@ def summarize_context(query_type: str, transcript: str, ocr_text: str, rag_chunk
 
 
 def _ensure_rag_ready() -> bool:
+    """Lazily initialize the embedding runtime and FAISS index exactly once."""
     with _RAG_LOCK:
         if _RAG_STATE["ready"]:
             return True

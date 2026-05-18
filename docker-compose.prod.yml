@@ -11,30 +11,6 @@ services:
       AI_MODEL_CACHE_DIR: /srv/model_cache
       HF_HOME: /srv/model_cache
       XDG_CACHE_HOME: /srv/model_cache
-      STORAGE_PERSIST: "true"
-      STORAGE_DIR: /srv/storage
-    expose:
-      - "8000"
-    read_only: true
-    tmpfs:
-      - /tmp
-    volumes:
-      - model_cache:/srv/model_cache
-      - storage_data:/srv/storage
-@@
-services:
-  backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-    env_file:
-      - .env
-    environment:
-      APP_ENV: production
-      LOG_LEVEL: INFO
-      AI_MODEL_CACHE_DIR: /srv/model_cache
-      HF_HOME: /srv/model_cache
-      XDG_CACHE_HOME: /srv/model_cache
       STORAGE_BACKEND: redis
       REDIS_URL: redis://redis:6379/0
       STORAGE_REDIS_TTL_SECONDS: "86400"
@@ -58,6 +34,8 @@ services:
       timeout: 5s
       retries: 5
     depends_on:
+      redis:
+        condition: service_healthy
       otel-collector:
         condition: service_started
 
@@ -141,13 +119,5 @@ volumes:
   certbot_www:
   model_cache:
   ollama_data:
-  storage_data:
-@@
-volumes:
-  cert_data:
-  certbot_www:
-  model_cache:
-  ollama_data:
-  storage_data:
   redis_data:
   rag_shared:

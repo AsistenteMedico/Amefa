@@ -233,6 +233,12 @@ def _observe_budget_metric(modality: str, stage: str, remaining_seconds: float) 
 
 
 def _run_stage(modality: str, stage: str, fn, timeout_seconds: float | None = None):
+    """Run one consult pipeline stage with concurrency control and optional timeout.
+
+    The stage acquires an inflight slot, records stage metrics, and executes the
+    callable inline or through the shared executor depending on the configured
+    timeout budget.
+    """
     started = time.perf_counter()
     future: Future | None = None
     semaphore: threading.BoundedSemaphore | None = None
@@ -286,6 +292,7 @@ def _run_stage(modality: str, stage: str, fn, timeout_seconds: float | None = No
 
 
 def _should_skip_stage(modality: str, budget: _ConsultBudget, stage_name: str, required_seconds: float) -> bool:
+    """Return True when the remaining request budget cannot safely run a stage."""
     remaining = budget.remaining()
     _observe_budget_metric(modality, stage_name, remaining)
     if remaining <= 0:
@@ -346,6 +353,13 @@ def process_consult_audio(
     storage_backend: StorageBackend | None = None,
     llm_generator: Callable[..., dict[str, object]] | None = None,
 ) -> ConsultResult:
+    """Process an audio consult end-to-end under the per-request time budget.
+
+    The flow validates input, runs STT, retrieves RAG context, calls the LLM,
+    and persists the normalized consult result. When a stage times out or the
+    budget is exhausted, it degrades to deterministic fallbacks instead of
+    failing the whole request.
+    """
     runtime_cfg = _consult_runtime_config()
     budget = _ConsultBudget(runtime_cfg.total_budget_seconds)
 
@@ -482,6 +496,12 @@ def process_consult_image(
     storage_backend: StorageBackend | None = None,
     llm_generator: Callable[..., dict[str, object]] | None = None,
 ) -> ConsultResult:
+    """Process an image consult end-to-end under the per-request time budget.
+
+    The flow validates and preprocesses the image, runs OCR, enriches the
+    prompt with RAG context, obtains a structured response, and persists the
+    final consult. Budget pressure degrades gracefully to partial answers.
+    """
     runtime_cfg = _consult_runtime_config()
     budget = _ConsultBudget(runtime_cfg.total_budget_seconds)
 

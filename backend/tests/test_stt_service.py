@@ -145,6 +145,31 @@ class TestWhisperModelRetry:
         result = stt._get_whisper_model()
         assert result is None
 
+    def test_retry_backoff_total_is_capped(self, monkeypatch):
+        """Configured total retry backoff should never exceed the global cap."""
+        stt = _reload_stt()
+
+        attempts_made = []
+        sleeps: list[float] = []
+
+        def _always_fail(*args, **kwargs):
+            attempts_made.append(1)
+            raise RuntimeError("always fails")
+
+        fake_whisper = types.ModuleType("faster_whisper")
+        fake_whisper.WhisperModel = _always_fail  # type: ignore[attr-defined]
+        monkeypatch.setattr("builtins.__import__", _make_import_hook(fake_whisper))
+        monkeypatch.setenv("AI_STT_RETRY_ATTEMPTS", "5")
+        monkeypatch.setenv("AI_STT_RETRY_BACKOFF_SECONDS", "0.2")
+        monkeypatch.setenv("AI_STT_RETRY_MAX_TOTAL_BACKOFF_SECONDS", "0.25")
+        monkeypatch.setattr(stt, "_stt_sleep", lambda seconds: sleeps.append(seconds))
+
+        result = stt._get_whisper_model()
+
+        assert result is None
+        assert len(attempts_made) == 5
+        assert sum(sleeps) <= 0.250001
+
 
 class TestEnergyFallback:
     def test_energy_fallback_high_energy_classifies_speech(self):

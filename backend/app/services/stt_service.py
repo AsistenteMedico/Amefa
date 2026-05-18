@@ -104,6 +104,22 @@ def _stt_backoff_seconds(attempt: int) -> float:
     return base * (2 ** max(0, attempt - 1))
 
 
+def _stt_max_total_backoff_seconds() -> float:
+    try:
+        value = float(os.getenv("AI_STT_RETRY_MAX_TOTAL_BACKOFF_SECONDS", "5.0"))
+    except (ValueError, TypeError):
+        value = 5.0
+    return max(0.0, min(value, 30.0))
+
+
+def _stt_capped_backoff_seconds(attempt: int, slept_so_far: float) -> float:
+    planned = _stt_backoff_seconds(attempt)
+    remaining = _stt_max_total_backoff_seconds() - slept_so_far
+    if remaining <= 0.0:
+        return 0.0
+    return min(planned, remaining)
+
+
 def _stt_energy_max_samples() -> int:
     try:
         value = int(os.getenv("AI_STT_ENERGY_MAX_SAMPLES", "48000"))
@@ -166,6 +182,7 @@ def _get_whisper_model():
 
     model_size = os.getenv("AI_STT_MODEL_SIZE", "small")
     attempts = _stt_retry_attempts()
+    slept_so_far = 0.0
 
     for attempt in range(1, attempts + 1):
         try:
@@ -196,7 +213,7 @@ def _get_whisper_model():
                 )
                 return None
 
-            delay = _stt_backoff_seconds(attempt)
+            delay = _stt_capped_backoff_seconds(attempt, slept_so_far)
             _log.warning(
                 "STT: fallo al cargar modelo '%s' (intento %s/%s), reintento en %.1fs: %s",
                 model_size,
@@ -205,7 +222,9 @@ def _get_whisper_model():
                 delay,
                 exc,
             )
-            _stt_sleep(delay)
+            if delay > 0:
+                _stt_sleep(delay)
+                slept_so_far += delay
 
 
 def _energy_fallback(raw: bytes) -> tuple[str, float]:

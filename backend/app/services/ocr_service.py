@@ -136,6 +136,7 @@ def _inc_ocr_fallback_metric(from_engine: str, to_engine: str, outcome: str) -> 
 
 
 def _extract_with_configured_engine(raw: bytes) -> tuple[str, float]:
+    """Run the configured OCR engine and, when needed, its fallback chain."""
     engine = os.getenv("AI_OCR_ENGINE", "easyocr").strip().lower()
     if engine == "tesseract":
         text, conf = _extract_with_tesseract(raw)
@@ -202,6 +203,7 @@ def _extract_with_configured_engine(raw: bytes) -> tuple[str, float]:
 
 
 def _extract_with_easyocr(raw: bytes) -> tuple[str, float]:
+    """Extract OCR text with EasyOCR and normalize its output to text/confidence."""
     try:
         import numpy as np
     except ImportError as exc:

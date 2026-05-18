@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from jose import JWTError, jwt
 
 ALGORITHM = "HS256"
+_ALLOWED_ROLES = frozenset({"user", "admin"})
 
 
 def _current_secret() -> str:
@@ -24,11 +25,29 @@ def token_ttl_seconds() -> int:
     return int(os.getenv("JWT_EXPIRES_SECONDS", "900"))
 
 
-def create_access_token(subject: str) -> str:
+def _normalize_role(role: str | None) -> str:
+    normalized = (role or "user").strip().lower()
+    if normalized not in _ALLOWED_ROLES:
+        raise ValueError(f"Invalid JWT role: {role}")
+    return normalized
+
+
+def _admin_subjects() -> set[str]:
+    raw = os.getenv("JWT_ADMIN_SUBJECTS", "")
+    return {item.strip() for item in raw.split(",") if item.strip()}
+
+
+def role_for_subject(subject: str) -> str:
+    return "admin" if subject.strip() in _admin_subjects() else "user"
+
+
+def create_access_token(subject: str, *, role: str | None = None) -> str:
     now = datetime.now(timezone.utc)
     expire = now + timedelta(seconds=token_ttl_seconds())
+    normalized_role = _normalize_role(role or role_for_subject(subject))
     payload = {
         "sub": subject,
+        "role": normalized_role,
         "iat": int(now.timestamp()),
         "exp": int(expire.timestamp()),
         "jti": str(uuid.uuid4()),
@@ -44,8 +63,10 @@ def decode_token(token: str) -> dict:
 
     for secret in candidate_secrets:
         try:
-            return jwt.decode(token, secret, algorithms=[ALGORITHM])
-        except JWTError:
+            payload = jwt.decode(token, secret, algorithms=[ALGORITHM])
+            payload["role"] = _normalize_role(payload.get("role", "user"))
+            return payload
+        except (JWTError, ValueError):
             continue
 
     raise HTTPException(

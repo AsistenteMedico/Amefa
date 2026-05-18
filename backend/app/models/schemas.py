@@ -30,6 +30,7 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int
+    role: str = Field(pattern="^(user|admin)$")
 
 
 class AudioResult(BaseModel):

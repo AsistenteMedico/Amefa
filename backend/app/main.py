@@ -26,7 +26,7 @@ from backend.app.services.llm_service import (
 )
 from backend.app.services.tts_service import close_tts_client, preload_tts_client
 from backend.security.cors import get_allowed_origins
-from backend.security.jwt_handler import create_access_token, decode_token, token_ttl_seconds
+from backend.security.jwt_handler import create_access_token, decode_token, role_for_subject, token_ttl_seconds
 from backend.security.rate_limit import build_limiter
 
 
@@ -78,8 +78,9 @@ async def rate_limit_handler(_: Request, exc: RateLimitExceeded) -> JSONResponse
 @app.post("/auth/token", response_model=TokenResponse)
 @limiter.limit("20/minute")
 def issue_token(request: Request, body: TokenRequest) -> TokenResponse:
-    token = create_access_token(body.subject)
-    return TokenResponse(access_token=token, expires_in=token_ttl_seconds())
+    role = role_for_subject(body.subject)
+    token = create_access_token(body.subject, role=role)
+    return TokenResponse(access_token=token, expires_in=token_ttl_seconds(), role=role)
 
 
 def require_jwt(authorization: str = Header(default="")) -> dict:
@@ -91,8 +92,23 @@ def require_jwt(authorization: str = Header(default="")) -> dict:
     return decode_token(authorization.split(" ", maxsplit=1)[1])
 
 
+def require_role(*allowed_roles: str):
+    normalized_allowed = frozenset(role.strip().lower() for role in allowed_roles if role.strip())
+
+    def _require(token: dict = Depends(require_jwt)) -> dict:
+        role = str(token.get("role", "user")).strip().lower()
+        if role not in normalized_allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient permissions",
+            )
+        return token
+
+    return _require
+
+
 @app.get("/metrics")
-def metrics(request: Request, _: dict = Depends(require_jwt)) -> JSONResponse:
+def metrics(request: Request, _: dict = Depends(require_role("admin"))) -> JSONResponse:
     return metrics_response()
 
 
@@ -100,6 +116,11 @@ secured_router = APIRouter()
 secured_router.include_router(audio.router, dependencies=[Depends(require_jwt)])
 secured_router.include_router(image.router, dependencies=[Depends(require_jwt)])
 secured_router.include_router(consult.router, dependencies=[Depends(require_jwt)])
+
+for route in health.router.routes:
+    if getattr(route, "path", None) == "/health":
+        limiter.exempt(route.endpoint)
+        break
 
 app.include_router(health.router)
 app.include_router(secured_router)

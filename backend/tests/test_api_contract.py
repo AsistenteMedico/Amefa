@@ -72,9 +72,12 @@ def test_auth_accepts_subject_field(client) -> None:
     assert "access_token" in data
     assert "token_type" in data
     assert "expires_in" in data
+    assert "role" in data
     assert isinstance(data["access_token"], str)
     assert isinstance(data["expires_in"], int)
+    assert isinstance(data["role"], str)
     assert data["token_type"] == "bearer"
+    assert data["role"] == "user"
 
 
 def test_auth_rejects_device_id_device_name(client) -> None:

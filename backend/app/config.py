@@ -9,6 +9,11 @@ import os
 import threading
 from dataclasses import dataclass
 from typing import Literal
+from urllib.parse import urlsplit, urlunsplit
+
+
+_ALLOWED_OLLAMA_HOSTS = frozenset({"ollama", "localhost", "127.0.0.1", "::1"})
+_ALLOWED_OLLAMA_PORT = 11434
 
 
 @dataclass(frozen=True)
@@ -93,7 +98,7 @@ class LLMConfig:
     def from_env(cls) -> "LLMConfig":
         return cls(
             enabled=_parse_bool(os.getenv("AI_LLM_ENABLED", "false")),
-            ollama_url=os.getenv("AI_LLM_OLLAMA_URL", "http://ollama:11434").strip(),
+            ollama_url=_parse_ollama_url(os.getenv("AI_LLM_OLLAMA_URL", "http://ollama:11434")),
             model=os.getenv("AI_LLM_MODEL", "llama3.1:8b-instruct").strip(),
             timeout_seconds=_parse_float(os.getenv("AI_LLM_TIMEOUT_SECONDS", "20"), 5.0, 120.0),
             retry_attempts=_parse_int(os.getenv("AI_LLM_RETRY_ATTEMPTS", "3"), 1, 5),
@@ -281,6 +286,27 @@ def _parse_float(value: str | None, min_val: float = 0.0, max_val: float = float
         return v
     except ValueError as e:
         raise ValueError(f"Invalid float: {value}") from e
+
+
+def _parse_ollama_url(value: str | None) -> str:
+    """Allow only local Ollama endpoints to avoid SSRF via env misconfiguration."""
+    raw = (value or "http://ollama:11434").strip()
+    parsed = urlsplit(raw)
+
+    if parsed.scheme not in {"http", "https"}:
+        raise ValueError("AI_LLM_OLLAMA_URL must use http or https")
+    if not parsed.hostname or parsed.port is None:
+        raise ValueError("AI_LLM_OLLAMA_URL must include an explicit host and port")
+    if parsed.username or parsed.password:
+        raise ValueError("AI_LLM_OLLAMA_URL must not include credentials")
+    if parsed.hostname.lower() not in _ALLOWED_OLLAMA_HOSTS or parsed.port != _ALLOWED_OLLAMA_PORT:
+        raise ValueError(
+            "AI_LLM_OLLAMA_URL host/port not allowed; use ollama, localhost, 127.0.0.1 or ::1 on port 11434"
+        )
+    if parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+        raise ValueError("AI_LLM_OLLAMA_URL must not include path, query string or fragment")
+
+    return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), "", "", "")).rstrip("/")
 
 
 # ─── Config Provider (singleton facade) ───────────────────────────────────────

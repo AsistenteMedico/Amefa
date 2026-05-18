@@ -54,6 +54,15 @@ class _AlwaysHTTP503LLMClient:
         return _FakeLLMResponse(status_code=503)
 
 
+class _UnexpectedLLMClient:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def post(self, _url: str, json: dict):
+        self.calls += 1
+        raise AssertionError("client.post no deberia ejecutarse con una URL Ollama invalida")
+
+
 def test_llm_client_reused_when_timeout_unchanged(monkeypatch) -> None:
     monkeypatch.setenv("AI_LLM_TIMEOUT_SECONDS", "20")
     llm_service.close_llm_client()
@@ -282,3 +291,40 @@ def test_llm_retry_backoff_total_is_capped(monkeypatch) -> None:
     assert out is None
     assert client.calls == 5
     assert sum(sleeps) <= 0.250001
+
+
+def test_llm_rejects_invalid_ollama_url_before_request(monkeypatch) -> None:
+    runtime = llm_service.get_llm_runtime()
+    client = _UnexpectedLLMClient()
+
+    monkeypatch.setattr(runtime, "_get_llm_client", lambda: client)
+    monkeypatch.setattr(
+        llm_service,
+        "get_llm_settings",
+        lambda: llm_service.LLMConfig(
+            enabled=True,
+            ollama_url="http://169.254.169.254:80",
+            model="llama3.1:8b-instruct",
+            timeout_seconds=20.0,
+            retry_attempts=3,
+            retry_backoff_seconds=0.15,
+            retry_max_total_backoff_seconds=0.60,
+            circuit_breaker_enabled=False,
+            circuit_breaker_failure_threshold=5,
+            circuit_breaker_cooldown_seconds=20.0,
+            retry_sleep_enabled=False,
+        ),
+    )
+
+    out = llm_service._generate_with_ollama(
+        query_type="general",
+        transcript="hola",
+        ocr_text="",
+        urgency_level="low",
+        recommended_action="descanso",
+        context_summary="resumen",
+        citations=[],
+    )
+
+    assert out is None
+    assert client.calls == 0
