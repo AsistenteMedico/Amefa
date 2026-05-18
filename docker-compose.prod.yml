@@ -21,6 +21,37 @@ services:
     volumes:
       - model_cache:/srv/model_cache
       - storage_data:/srv/storage
+@@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: INFO
+      AI_MODEL_CACHE_DIR: /srv/model_cache
+      HF_HOME: /srv/model_cache
+      XDG_CACHE_HOME: /srv/model_cache
+      STORAGE_BACKEND: redis
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_REDIS_TTL_SECONDS: "86400"
+      RAG_INDEX_PATH: /srv/rag/ameba_rag_faiss
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    deploy:
+      replicas: 3
+      restart_policy:
+        condition: on-failure
+        max_attempts: 5
+    volumes:
+      - model_cache:/srv/model_cache
+      - rag_shared:/srv/rag
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health').read()"]
       interval: 20s
@@ -72,6 +103,23 @@ services:
     expose:
       - "4318"
 
+  redis:
+    image: redis:7.4-alpine
+    expose:
+      - "6379"
+    command: >
+      redis-server
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --save ""
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
   ollama:
     image: ollama/ollama:0.3.14
     profiles: ["llm"]
@@ -94,3 +142,12 @@ volumes:
   model_cache:
   ollama_data:
   storage_data:
+@@
+volumes:
+  cert_data:
+  certbot_www:
+  model_cache:
+  ollama_data:
+  storage_data:
+  redis_data:
+  rag_shared:

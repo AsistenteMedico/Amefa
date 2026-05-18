@@ -105,7 +105,29 @@ class InMemoryJsonStorage:
         self._persist_executor.shutdown(wait=True, cancel_futures=False)
 
 
-_storage_backend: StorageBackend = InMemoryJsonStorage()
+def _build_storage_backend() -> StorageBackend:
+    """Construye el backend de storage según la variable STORAGE_BACKEND.
+
+    STORAGE_BACKEND=memory  (default) — InMemoryJsonStorage (sin dependencias extra)
+    STORAGE_BACKEND=redis           — RedisStorageBackend (requiere redis-py + Redis)
+
+    Si Redis no está disponible en tiempo de inicio, cae silenciosamente a memory.
+    """
+    backend_type = os.getenv("STORAGE_BACKEND", "memory").lower()
+    if backend_type == "redis":
+        try:
+            from backend.app.utils.backends.redis_backend import RedisStorageBackend
+            return RedisStorageBackend.from_env()
+        except Exception as exc:
+            _log.warning(
+                "STORAGE: Redis backend no disponible, usando memoria: %s. "
+                "Comprueba REDIS_URL y que el servidor Redis esté activo.",
+                exc,
+            )
+    return InMemoryJsonStorage()
+
+
+_storage_backend: StorageBackend = _build_storage_backend()
 
 
 def store_record(kind: str, record_id: str, record: dict[str, Any]) -> None:

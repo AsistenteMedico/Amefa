@@ -41,6 +41,82 @@ except Exception:  # pragma: no cover
 _log = logging.getLogger(__name__)
 _RETRYABLE_HTTP_STATUS = {408, 429, 500, 502, 503, 504}
 
+# ── LLM response cache (opt-in) ───────────────────────────────────────────────
+# Desactivado por defecto: LLM_CACHE_ENABLED=false
+# Activar solo en entornos donde sea aceptable reusar respuestas idénticas.
+# TTL recomendado ≤ 5 min para no servir contexto clínico obsoleto.
+
+_llm_cache_client: object | None = None
+_llm_cache_lock = threading.Lock()
+
+
+def _get_llm_cache_client() -> object | None:
+    global _llm_cache_client
+    if os.getenv("LLM_CACHE_ENABLED", "false").lower() != "true":
+        return None
+    with _llm_cache_lock:
+        if _llm_cache_client is not None:
+            return _llm_cache_client
+        try:
+            import redis as _redis  # type: ignore[import-untyped]
+            url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+            client = _redis.from_url(url, decode_responses=True, socket_timeout=1)
+            client.ping()
+            _llm_cache_client = client
+            _log.info("LLM cache: Redis conectado a %s", url)
+        except Exception as exc:
+            _log.warning("LLM cache: Redis no disponible, caché desactivada: %s", exc)
+    return _llm_cache_client
+
+
+def _llm_cache_key(query_type: str, transcript: str, ocr_text: str) -> str:
+    content = f"{query_type}|{transcript}|{ocr_text}"
+    return "ameba:llm_cache:" + json.dumps(content, sort_keys=True).__hash__().__abs__().__format__("016x")[:16]
+
+
+def _llm_cache_get(key: str) -> dict[str, Any] | None:
+    try:
+        from backend.observability.metrics import LLM_CACHE_OPS
+    except Exception:
+        LLM_CACHE_OPS = None  # type: ignore[assignment]
+    client = _get_llm_cache_client()
+    if client is None:
+        return None
+    try:
+        import hashlib, json as _json  # noqa: E401
+        data = client.get(key)  # type: ignore[union-attr]
+        if data:
+            if LLM_CACHE_OPS:
+                LLM_CACHE_OPS.labels(result="hit").inc()
+            return _json.loads(data)
+        if LLM_CACHE_OPS:
+            LLM_CACHE_OPS.labels(result="miss").inc()
+    except Exception as exc:
+        _log.debug("LLM cache get error: %s", exc)
+        if LLM_CACHE_OPS:
+            LLM_CACHE_OPS.labels(result="error").inc()
+    return None
+
+
+def _llm_cache_set(key: str, value: dict[str, Any]) -> None:
+    try:
+        from backend.observability.metrics import LLM_CACHE_OPS
+    except Exception:
+        LLM_CACHE_OPS = None  # type: ignore[assignment]
+    client = _get_llm_cache_client()
+    if client is None:
+        return
+    try:
+        import json as _json
+        ttl = int(os.getenv("LLM_CACHE_TTL_SECONDS", "300"))
+        client.setex(key, ttl, _json.dumps(value))  # type: ignore[union-attr]
+        if LLM_CACHE_OPS:
+            LLM_CACHE_OPS.labels(result="set").inc()
+    except Exception as exc:
+        _log.debug("LLM cache set error: %s", exc)
+        if LLM_CACHE_OPS:
+            LLM_CACHE_OPS.labels(result="error").inc()
+
 
 class LlmRuntimeProtocol(Protocol):
     def generate_structured_clinical_response(
@@ -266,6 +342,12 @@ class LlmRuntime:
         context_summary: str,
         citations: list[str],
     ) -> dict[str, Any]:
+        # Caché de respuestas LLM (opt-in, desactivada por defecto)
+        _cache_key = _llm_cache_key(query_type, transcript, ocr_text)
+        cached = _llm_cache_get(_cache_key)
+        if cached is not None:
+            return cached
+
         cfg = get_llm_settings()
         if cfg.enabled:
             llm_out = self._generate_with_ollama(
@@ -278,9 +360,10 @@ class LlmRuntime:
                 citations=citations,
             )
             if llm_out:
+                _llm_cache_set(_cache_key, llm_out)
                 return llm_out
 
-        return self._fallback_structured_output(
+        result = self._fallback_structured_output(
             query_type=query_type,
             transcript=transcript,
             ocr_text=ocr_text,
@@ -289,6 +372,7 @@ class LlmRuntime:
             context_summary=context_summary,
             citations=citations,
         )
+        return result
 
     def _generate_with_ollama(
         self,

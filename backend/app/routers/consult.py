@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
+import asyncio
 
 from backend.app.models.schemas import ConsultAudioPayload, ConsultImagePayload, ConsultResult
 from backend.app.runtime.container import AppContainer, get_app_container
@@ -14,8 +15,9 @@ router = APIRouter(prefix="/consult", tags=["consult"])
 
 
 @router.post("/audio", response_model=ConsultResult)
-def consult_audio(payload: ConsultAudioPayload, container: AppContainer = Depends(get_app_container)) -> ConsultResult:
-    return process_consult_audio(
+async def consult_audio(payload: ConsultAudioPayload, container: AppContainer = Depends(get_app_container)) -> ConsultResult:
+    return await asyncio.to_thread(
+        process_consult_audio,
         payload,
         storage_backend=container.storage,
         llm_generator=container.llm_runtime.generate_structured_clinical_response,
@@ -23,8 +25,9 @@ def consult_audio(payload: ConsultAudioPayload, container: AppContainer = Depend
 
 
 @router.post("/image", response_model=ConsultResult)
-def consult_image(payload: ConsultImagePayload, container: AppContainer = Depends(get_app_container)) -> ConsultResult:
-    return process_consult_image(
+async def consult_image(payload: ConsultImagePayload, container: AppContainer = Depends(get_app_container)) -> ConsultResult:
+    return await asyncio.to_thread(
+        process_consult_image,
         payload,
         storage_backend=container.storage,
         llm_generator=container.llm_runtime.generate_structured_clinical_response,

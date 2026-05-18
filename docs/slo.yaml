@@ -1,0 +1,33 @@
+version: "1.0"
+# Objetivos de Nivel de Servicio (SLO) para Ameba Backend
+# Estos valores se usan en CI por scripts/assert_slos.py
+# para fallar el pipeline si se violan umbrales de rendimiento.
+
+services:
+  backend:
+    endpoints:
+      - path: /health
+        # Latencia p99 máxima en ms
+        p99_latency_ms: 200
+        # Tasa de error máxima (0.001 = 0.1%)
+        error_rate_max: 0.001
+
+      - path: /consult/audio
+        # STT + RAG + LLM: budget generoso para pipeline completo
+        p99_latency_ms: 10000
+        error_rate_max: 0.02
+
+      - path: /consult/image
+        # OCR + RAG + LLM
+        p99_latency_ms: 8000
+        error_rate_max: 0.02
+
+      - path: /consult/{consult_id}
+        p99_latency_ms: 500
+        error_rate_max: 0.005
+
+    global:
+      # Disponibilidad mínima en % (mensual)
+      availability_pct: 99.0
+      # Alerta si el error budget se consume a más de 5× la velocidad nominal
+      error_budget_burn_rate_alert: 5.0

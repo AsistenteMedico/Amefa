@@ -1,6 +1,9 @@
 import os
 import threading
 import logging
+import hashlib
+import json
+from pathlib import Path
 
 _log = logging.getLogger(__name__)
 
@@ -183,6 +186,8 @@ def _ensure_rag_ready() -> bool:
             docs = _get_rag_docs()
             model_name = os.getenv("AI_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
             embedder = TextEmbedding(model_name=model_name)
+            if _try_load_faiss_index(docs):
+                return True
 
             corpus = [doc["text"] for doc in docs]
             vectors = list(embedder.embed(corpus))
@@ -198,6 +203,8 @@ def _ensure_rag_ready() -> bool:
             index.add(matrix)
 
             _RAG_STATE["docs"] = docs
+            _save_faiss_index(index, dim, docs)
+
             _RAG_STATE["index"] = index
             _RAG_STATE["embedder"] = embedder
             _RAG_STATE["dim"] = dim
@@ -258,4 +265,85 @@ def _retrieve_with_faiss(query_text: str, top_k: int) -> list[dict[str, object]]
 
 
 def _get_rag_docs() -> tuple[dict[str, str], ...]:
+    return _load_docs_from_disk()
+
+
+def _load_docs_from_disk() -> tuple[dict[str, str], ...]:
+    """Carga corpus RAG desde JSONL en disco. Fallback al corpus embebido."""
+    path_str = os.getenv("RAG_DOCS_PATH", "")
+    if not path_str:
+        default = Path(__file__).parent.parent.parent / "data" / "rag" / "clinical_corpus.jsonl"
+        if default.exists():
+            path_str = str(default)
+    if path_str:
+        path = Path(path_str)
+        if path.exists():
+            try:
+                docs = tuple(
+                    json.loads(line)
+                    for line in path.read_text(encoding="utf-8").splitlines()
+                    if line.strip()
+                )
+                if docs:
+                    _log.info("RAG: %d docs cargados desde %s", len(docs), path)
+                    return docs
+            except Exception as exc:
+                _log.warning("RAG: error cargando docs desde disco, usando corpus embebido: %s", exc)
     return _RAG_DOCS
+
+
+# ── FAISS index persistence ────────────────────────────────────────────────────
+
+def _rag_index_paths() -> tuple[Path, Path]:
+    base = os.getenv("RAG_INDEX_PATH", "/tmp/ameba_rag_faiss")
+    p = Path(base)
+    return p.with_suffix(".faiss"), p.with_suffix(".meta.json")
+
+
+def _corpus_hash(docs: tuple) -> str:
+    content = "|".join(doc.get("text", "") for doc in docs)
+    return hashlib.md5(content.encode()).hexdigest()[:16]
+
+
+def _try_load_faiss_index(docs: tuple) -> bool:
+    """Intenta restaurar el índice FAISS desde disco. True si fue exitoso."""
+    idx_path, meta_path = _rag_index_paths()
+    if not idx_path.exists() or not meta_path.exists():
+        return False
+    try:
+        import faiss  # type: ignore[import-untyped]
+        from fastembed import TextEmbedding  # type: ignore[import-untyped]
+
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        if meta.get("hash") != _corpus_hash(docs):
+            _log.info("RAG: corpus modificado, reconstruyendo índice")
+            return False
+        index = faiss.read_index(str(idx_path))
+        model_name = os.getenv("AI_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
+        embedder = TextEmbedding(model_name=model_name)
+        _RAG_STATE["docs"] = docs
+        _RAG_STATE["index"] = index
+        _RAG_STATE["embedder"] = embedder
+        _RAG_STATE["dim"] = meta["dim"]
+        _RAG_STATE["ready"] = True
+        _log.info("RAG: índice restaurado desde disco (%d docs)", len(docs))
+        return True
+    except Exception as exc:
+        _log.warning("RAG: no se pudo restaurar índice desde disco: %s", exc)
+        return False
+
+
+def _save_faiss_index(index: object, dim: int, docs: tuple) -> None:
+    idx_path, meta_path = _rag_index_paths()
+    try:
+        import faiss  # type: ignore[import-untyped]
+
+        idx_path.parent.mkdir(parents=True, exist_ok=True)
+        faiss.write_index(index, str(idx_path))  # type: ignore[arg-type]
+        meta_path.write_text(
+            json.dumps({"dim": dim, "hash": _corpus_hash(docs)}),
+            encoding="utf-8",
+        )
+        _log.info("RAG: índice guardado en disco en %s", idx_path)
+    except Exception as exc:
+        _log.warning("RAG: no se pudo guardar índice en disco: %s", exc)

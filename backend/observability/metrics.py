@@ -64,6 +64,44 @@ AI_STAGE_INFLIGHT = Gauge(
 )
 logger = logging.getLogger("backend.http")
 
+# ── Storage layer ─────────────────────────────────────────────────────────────
+STORAGE_OPERATION_LATENCY = Histogram(
+    "storage_operation_duration_seconds",
+    "Latencia de operaciones de storage por backend y tipo",
+    ["backend", "op"],
+    buckets=[0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1.0],
+)
+STORAGE_ERRORS = Counter(
+    "storage_errors_total",
+    "Errores en operaciones de storage",
+    ["backend", "op"],
+)
+
+# ── RAG layer ─────────────────────────────────────────────────────────────────
+RAG_RETRIEVAL_LATENCY = Histogram(
+    "rag_retrieval_duration_seconds",
+    "Latencia de búsqueda RAG",
+    ["method"],  # "faiss" | "lexical"
+    buckets=[0.001, 0.005, 0.01, 0.05, 0.1, 0.5],
+)
+RAG_RETRIEVAL_HITS = Counter(
+    "rag_retrieval_hits_total",
+    "Resultados de recuperación RAG por método",
+    ["method"],  # "faiss" | "lexical" | "empty"
+)
+RAG_INDEX_LOAD = Counter(
+    "rag_index_load_total",
+    "Cargas/reconstrucciones del índice RAG",
+    ["source"],  # "disk" | "built"
+)
+
+# ── LLM cache layer ───────────────────────────────────────────────────────────
+LLM_CACHE_OPS = Counter(
+    "llm_cache_ops_total",
+    "Operaciones de caché de respuestas LLM",
+    ["result"],  # "hit" | "miss" | "set" | "error"
+)
+
 
 def _request_log_enabled() -> bool:
     return os.getenv("AI_HTTP_REQUEST_LOG_ENABLED", "false").lower() == "true"
