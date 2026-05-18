@@ -12,12 +12,18 @@ from backend.app.config import get_config
 from backend.app.models.schemas import TokenRequest, TokenResponse
 from backend.app.routers import audio, consult, health, image
 from backend.app.logging_support.json_logger import configure_logging
+from backend.app.runtime.container import get_app_container
 from backend.observability.metrics import PrometheusMiddleware, metrics_response
 from backend.observability.tracing import configure_tracing
 from backend.app.services.ocr_service import preload_ocr_model
 from backend.app.services.stt_service import preload_stt_model
 from backend.app.services.rag_service import preload_rag_index
-from backend.app.services.llm_service import close_llm_client, preload_llm_client
+from backend.app.services.llm_service import (
+    close_llm_client,
+    preload_llm_client,
+    reset_llm_settings_provider,
+    set_llm_settings_provider,
+)
 from backend.app.services.tts_service import close_tts_client, preload_tts_client
 from backend.security.cors import get_allowed_origins
 from backend.security.jwt_handler import create_access_token, decode_token, token_ttl_seconds
@@ -27,7 +33,8 @@ from backend.security.rate_limit import build_limiter
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # ── startup ───────────────────────────────────────────────────────────────
-    cfg = get_config()
+    set_llm_settings_provider(lambda: get_app_container().config.llm)
+    cfg = get_app_container().config
     if cfg.ai_preload_stt:
         preload_stt_model()
     if cfg.ai_preload_ocr:
@@ -40,6 +47,7 @@ async def lifespan(_app: FastAPI):
     yield
     # ── shutdown ───────────────────────────────────────────────────────────────
     close_llm_client()
+    reset_llm_settings_provider()
     close_tts_client()
 
 
@@ -48,7 +56,7 @@ app = FastAPI(title="Healthcare Device Backend", version="1.0.0", lifespan=lifes
 configure_tracing(app)
 
 # Load configuration and build limiter
-cfg = get_config()
+cfg = get_app_container().config
 limiter = build_limiter(max_requests_per_minute=cfg.rate_limit_per_minute)
 app.state.limiter = limiter
 

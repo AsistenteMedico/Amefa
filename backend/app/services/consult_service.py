@@ -6,6 +6,7 @@ import atexit
 import threading
 from dataclasses import dataclass
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+from collections.abc import Callable
 
 from backend.app.models.schemas import ConsultAudioPayload, ConsultImagePayload, ConsultResult
 from backend.app.services.guardrails_service import assess_urgency
@@ -19,7 +20,7 @@ from backend.app.services.llm_service import generate_structured_clinical_respon
 from backend.app.services.ocr_service import extract_text_from_image
 from backend.app.services.rag_service import retrieve_context, summarize_context
 from backend.app.services.stt_service import transcribe_audio
-from backend.app.utils.storage import get_record, store_record
+from backend.app.utils.storage import StorageBackend, get_storage_backend
 
 try:
     from backend.observability.metrics import (
@@ -340,7 +341,11 @@ def _structured_budget_fallback(
     }
 
 
-def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
+def process_consult_audio(
+    payload: ConsultAudioPayload,
+    storage_backend: StorageBackend | None = None,
+    llm_generator: Callable[..., dict[str, object]] | None = None,
+) -> ConsultResult:
     runtime_cfg = _consult_runtime_config()
     budget = _ConsultBudget(runtime_cfg.total_budget_seconds)
 
@@ -422,11 +427,12 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
             citations=citations,
         )
     else:
+        llm_generate = llm_generator or generate_structured_clinical_response
         try:
             structured = _run_stage(
                 "audio",
                 "llm",
-                lambda: generate_structured_clinical_response(
+                lambda: llm_generate(
                     query_type=payload.query_type,
                     transcript=transcript,
                     ocr_text="",
@@ -467,10 +473,15 @@ def process_consult_audio(payload: ConsultAudioPayload) -> ConsultResult:
         citations=list(citations),
         structured_response=_normalize_structured(structured),
         ai_confidence=round(stt_conf, 3),
+        storage_backend=storage_backend,
     )
 
 
-def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
+def process_consult_image(
+    payload: ConsultImagePayload,
+    storage_backend: StorageBackend | None = None,
+    llm_generator: Callable[..., dict[str, object]] | None = None,
+) -> ConsultResult:
     runtime_cfg = _consult_runtime_config()
     budget = _ConsultBudget(runtime_cfg.total_budget_seconds)
 
@@ -532,11 +543,12 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
             citations=citations,
         )
     else:
+        llm_generate = llm_generator or generate_structured_clinical_response
         try:
             structured = _run_stage(
                 "image",
                 "llm",
-                lambda: generate_structured_clinical_response(
+                lambda: llm_generate(
                     query_type=payload.query_type,
                     transcript=payload.question or "",
                     ocr_text=ocr_text,
@@ -577,11 +589,16 @@ def process_consult_image(payload: ConsultImagePayload) -> ConsultResult:
         citations=list(citations),
         structured_response=_normalize_structured(structured),
         ai_confidence=round(ocr_conf, 3),
+        storage_backend=storage_backend,
     )
 
 
-def get_consult_result(consult_id: str) -> ConsultResult | None:
-    record = get_record("consult", consult_id)
+def get_consult_result(
+    consult_id: str,
+    storage_backend: StorageBackend | None = None,
+) -> ConsultResult | None:
+    backend = storage_backend or get_storage_backend()
+    record = backend.get_record("consult", consult_id)
     if not record:
         return None
     return ConsultResult(**record)
@@ -602,6 +619,7 @@ def _persist_result(
     citations: list[str],
     structured_response: dict[str, str | list[str]],
     ai_confidence: float,
+    storage_backend: StorageBackend | None = None,
 ) -> ConsultResult:
     consult_id = str(uuid.uuid4())
     record = {
@@ -622,7 +640,8 @@ def _persist_result(
         "structured_response": structured_response,
         "ai_confidence": ai_confidence,
     }
-    store_record("consult", consult_id, record)
+    backend = storage_backend or get_storage_backend()
+    backend.store_record("consult", consult_id, record)
     return ConsultResult(**record)
 
 

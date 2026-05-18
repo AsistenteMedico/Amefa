@@ -18,6 +18,11 @@ import pytest
 from PIL import Image
 
 
+@pytest.fixture(autouse=True)
+def _api_contract_isolated_container(override_fresh_storage_container) -> None:
+    override_fresh_storage_container()
+
+
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
 def _audio_b64(raw: bytes) -> str:

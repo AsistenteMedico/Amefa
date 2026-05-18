@@ -97,10 +97,11 @@ def test_close_llm_client_is_idempotent(monkeypatch) -> None:
 
 
 def test_llm_retries_transient_http_and_then_succeeds(monkeypatch) -> None:
+    runtime = llm_service.get_llm_runtime()
     client = _TransientThenSuccessLLMClient(failures=2)
     monkeypatch.setenv("AI_LLM_RETRY_ATTEMPTS", "3")
-    monkeypatch.setattr(llm_service, "_get_llm_client", lambda: client)
-    monkeypatch.setattr(llm_service, "_llm_sleep", lambda _seconds: None)
+    monkeypatch.setattr(runtime, "_get_llm_client", lambda: client)
+    monkeypatch.setattr(runtime, "_sleep", lambda _seconds: None)
 
     out = llm_service._generate_with_ollama(
         query_type="general",
@@ -118,10 +119,11 @@ def test_llm_retries_transient_http_and_then_succeeds(monkeypatch) -> None:
 
 
 def test_llm_does_not_retry_non_retryable_http(monkeypatch) -> None:
+    runtime = llm_service.get_llm_runtime()
     client = _AlwaysHTTP400LLMClient()
     monkeypatch.setenv("AI_LLM_RETRY_ATTEMPTS", "4")
-    monkeypatch.setattr(llm_service, "_get_llm_client", lambda: client)
-    monkeypatch.setattr(llm_service, "_llm_sleep", lambda _seconds: None)
+    monkeypatch.setattr(runtime, "_get_llm_client", lambda: client)
+    monkeypatch.setattr(runtime, "_sleep", lambda _seconds: None)
 
     out = llm_service._generate_with_ollama(
         query_type="general",
@@ -138,6 +140,7 @@ def test_llm_does_not_retry_non_retryable_http(monkeypatch) -> None:
 
 
 def test_llm_circuit_breaker_opens_and_fast_fails(monkeypatch) -> None:
+    runtime = llm_service.get_llm_runtime()
     llm_service.close_llm_client()
     client = _AlwaysHTTP503LLMClient()
     now = {"value": 100.0}
@@ -147,10 +150,10 @@ def test_llm_circuit_breaker_opens_and_fast_fails(monkeypatch) -> None:
     monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD", "2")
     monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS", "30")
     monkeypatch.setenv("AI_LLM_RETRY_ATTEMPTS", "1")
-    monkeypatch.setattr(llm_service, "_llm_now", lambda: now["value"])
-    monkeypatch.setattr(llm_service, "_get_llm_client", lambda: client)
-    monkeypatch.setattr(llm_service, "_llm_sleep", lambda _seconds: None)
-    monkeypatch.setattr(llm_service, "_llm_breaker_metric", lambda event: events.append(event))
+    monkeypatch.setattr(runtime, "_now", lambda: now["value"])
+    monkeypatch.setattr(runtime, "_get_llm_client", lambda: client)
+    monkeypatch.setattr(runtime, "_sleep", lambda _seconds: None)
+    monkeypatch.setattr(runtime, "_breaker_metric", lambda event: events.append(event))
 
     out1 = llm_service._generate_with_ollama(
         query_type="general",
@@ -189,6 +192,7 @@ def test_llm_circuit_breaker_opens_and_fast_fails(monkeypatch) -> None:
 
 
 def test_llm_circuit_breaker_allows_after_cooldown(monkeypatch) -> None:
+    runtime = llm_service.get_llm_runtime()
     llm_service.close_llm_client()
     client = _AlwaysHTTP503LLMClient()
     now = {"value": 100.0}
@@ -197,9 +201,9 @@ def test_llm_circuit_breaker_allows_after_cooldown(monkeypatch) -> None:
     monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD", "1")
     monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS", "10")
     monkeypatch.setenv("AI_LLM_RETRY_ATTEMPTS", "1")
-    monkeypatch.setattr(llm_service, "_llm_now", lambda: now["value"])
-    monkeypatch.setattr(llm_service, "_get_llm_client", lambda: client)
-    monkeypatch.setattr(llm_service, "_llm_sleep", lambda _seconds: None)
+    monkeypatch.setattr(runtime, "_now", lambda: now["value"])
+    monkeypatch.setattr(runtime, "_get_llm_client", lambda: client)
+    monkeypatch.setattr(runtime, "_sleep", lambda _seconds: None)
 
     first = llm_service._generate_with_ollama(
         query_type="general",
@@ -242,18 +246,19 @@ def test_llm_circuit_breaker_allows_after_cooldown(monkeypatch) -> None:
 
 
 def test_llm_circuit_breaker_emits_close_on_success(monkeypatch) -> None:
+    runtime = llm_service.get_llm_runtime()
     events: list[str] = []
     monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_ENABLED", "true")
-    monkeypatch.setattr(llm_service, "_llm_breaker_metric", lambda event: events.append(event))
+    monkeypatch.setattr(runtime, "_breaker_metric", lambda event: events.append(event))
 
-    llm_service._llm_breaker_failure_count = 1
-    llm_service._llm_breaker_open_until = 123.0
-    llm_service._llm_breaker_on_success()
+    runtime.import_breaker_state(1, 123.0)
+    runtime._breaker_on_success()
 
     assert "close" in events
 
 
 def test_llm_retry_backoff_total_is_capped(monkeypatch) -> None:
+    runtime = llm_service.get_llm_runtime()
     client = _AlwaysHTTP503LLMClient()
     sleeps: list[float] = []
 
@@ -261,8 +266,8 @@ def test_llm_retry_backoff_total_is_capped(monkeypatch) -> None:
     monkeypatch.setenv("AI_LLM_RETRY_ATTEMPTS", "5")
     monkeypatch.setenv("AI_LLM_RETRY_BACKOFF_SECONDS", "0.2")
     monkeypatch.setenv("AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS", "0.25")
-    monkeypatch.setattr(llm_service, "_get_llm_client", lambda: client)
-    monkeypatch.setattr(llm_service, "_llm_sleep", lambda seconds: sleeps.append(seconds))
+    monkeypatch.setattr(runtime, "_get_llm_client", lambda: client)
+    monkeypatch.setattr(runtime, "_sleep", lambda seconds: sleeps.append(seconds))
 
     out = llm_service._generate_with_ollama(
         query_type="general",

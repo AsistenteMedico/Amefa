@@ -81,6 +81,13 @@ class LLMConfig:
     ollama_url: str
     model: str
     timeout_seconds: float
+    retry_attempts: int
+    retry_backoff_seconds: float
+    retry_max_total_backoff_seconds: float
+    circuit_breaker_enabled: bool
+    circuit_breaker_failure_threshold: int
+    circuit_breaker_cooldown_seconds: float
+    retry_sleep_enabled: bool
 
     @classmethod
     def from_env(cls) -> "LLMConfig":
@@ -89,6 +96,25 @@ class LLMConfig:
             ollama_url=os.getenv("AI_LLM_OLLAMA_URL", "http://ollama:11434").strip(),
             model=os.getenv("AI_LLM_MODEL", "llama3.1:8b-instruct").strip(),
             timeout_seconds=_parse_float(os.getenv("AI_LLM_TIMEOUT_SECONDS", "20"), 5.0, 120.0),
+            retry_attempts=_parse_int(os.getenv("AI_LLM_RETRY_ATTEMPTS", "3"), 1, 5),
+            retry_backoff_seconds=_parse_float(os.getenv("AI_LLM_RETRY_BACKOFF_SECONDS", "0.15"), 0.0, 2.0),
+            retry_max_total_backoff_seconds=_parse_float(
+                os.getenv("AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS", "0.60"),
+                0.0,
+                10.0,
+            ),
+            circuit_breaker_enabled=_parse_bool(os.getenv("AI_LLM_CIRCUIT_BREAKER_ENABLED", "true")),
+            circuit_breaker_failure_threshold=_parse_int(
+                os.getenv("AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD", "5"),
+                1,
+                20,
+            ),
+            circuit_breaker_cooldown_seconds=_parse_float(
+                os.getenv("AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS", "20"),
+                1.0,
+                300.0,
+            ),
+            retry_sleep_enabled=_parse_bool(os.getenv("AI_LLM_RETRY_SLEEP_ENABLED", "false")),
         )
 
 
@@ -257,17 +283,54 @@ def _parse_float(value: str | None, min_val: float = 0.0, max_val: float = float
         raise ValueError(f"Invalid float: {value}") from e
 
 
-# ─── Singleton Instance ────────────────────────────────────────────────────────
+# ─── Config Provider (singleton facade) ───────────────────────────────────────
 
-_config: AppConfig | None = None
-_config_lock = threading.Lock()
+
+class ConfigProvider:
+    """Thread-safe provider for app configuration.
+
+    This keeps backwards compatibility with module-level access while allowing
+    controlled override/reset in tests and future DI wiring.
+    """
+
+    def __init__(self) -> None:
+        self._config: AppConfig | None = None
+        self._lock = threading.Lock()
+
+    def get(self) -> AppConfig:
+        if self._config is None:
+            with self._lock:
+                if self._config is None:
+                    self._config = AppConfig.from_env()
+        return self._config
+
+    def set(self, config: AppConfig) -> None:
+        with self._lock:
+            self._config = config
+
+    def reset(self) -> None:
+        with self._lock:
+            self._config = None
+
+
+_config_provider = ConfigProvider()
+
+
+def get_config_provider() -> ConfigProvider:
+    """Expose provider for gradual dependency-injection migration."""
+    return _config_provider
 
 
 def get_config() -> AppConfig:
-    """Get or create the global config (lazy-loaded, thread-safe in FastAPI context)."""
-    global _config
-    if _config is None:
-        with _config_lock:
-            if _config is None:
-                _config = AppConfig.from_env()
-    return _config
+    """Backward-compatible facade used by existing code."""
+    return _config_provider.get()
+
+
+def set_config_for_tests(config: AppConfig) -> None:
+    """Override cached config instance for deterministic tests."""
+    _config_provider.set(config)
+
+
+def reset_config_cache() -> None:
+    """Clear cached config so subsequent reads reload from environment."""
+    _config_provider.reset()

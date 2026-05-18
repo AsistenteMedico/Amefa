@@ -33,6 +33,13 @@ def _base_env(monkeypatch):
     monkeypatch.setenv("AI_LLM_OLLAMA_URL", "http://ollama:11434")
     monkeypatch.setenv("AI_LLM_MODEL", "llama3.1:8b-instruct")
     monkeypatch.setenv("AI_LLM_TIMEOUT_SECONDS", "20")
+    monkeypatch.setenv("AI_LLM_RETRY_ATTEMPTS", "3")
+    monkeypatch.setenv("AI_LLM_RETRY_BACKOFF_SECONDS", "0.15")
+    monkeypatch.setenv("AI_LLM_RETRY_MAX_TOTAL_BACKOFF_SECONDS", "0.60")
+    monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_ENABLED", "true")
+    monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD", "5")
+    monkeypatch.setenv("AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS", "20")
+    monkeypatch.setenv("AI_LLM_RETRY_SLEEP_ENABLED", "false")
 
     monkeypatch.setenv("AI_TTS_ENABLED", "false")
     monkeypatch.setenv("AI_TTS_URL", "http://tts:8880")
