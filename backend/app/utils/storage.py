@@ -53,6 +53,16 @@ def get_record(kind: str, record_id: str) -> dict[str, Any] | None:
         return _store.get(kind, {}).get(record_id)
 
 
+def clear_storage(kind: str | None = None) -> None:
+    """Clear in-memory storage state (useful for deterministic tests)."""
+    with _lock:
+        if kind is None:
+            for current_kind in list(_store.keys()):
+                _store[current_kind].clear()
+            return
+        _store.setdefault(kind, OrderedDict()).clear()
+
+
 def _persist(kind: str, record_id: str, record: dict[str, Any]) -> None:
     path = _storage_dir() / kind
     try:

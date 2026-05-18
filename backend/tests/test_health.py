@@ -20,7 +20,13 @@ def test_health_endpoint() -> None:
     assert response.json()["status"] == "ok"
 
 
-def test_metrics_endpoint() -> None:
+def test_metrics_requires_jwt() -> None:
     response = client.get("/metrics")
+    assert response.status_code == 401
+
+
+def test_metrics_endpoint_with_jwt() -> None:
+    token = create_access_token("metrics-test")
+    response = client.get("/metrics", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     assert "http_requests_total" in response.text

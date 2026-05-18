@@ -7,14 +7,14 @@ Guia rapida para ejecutar pruebas y validar cambios antes de integrar.
 Ejecutar toda la suite:
 
 ```powershell
-d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests -q
+python -m pytest backend/tests -q
 ```
 
 Ejecutar pruebas por modulo:
 
 ```powershell
-d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests/test_api_contract.py -q
-d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests/test_consult.py -q
+python -m pytest backend/tests/test_api_contract.py -q
+python -m pytest backend/tests/test_consult.py -q
 ```
 
 ## 2. Contract tests (obligatorio para cambios de API)
@@ -80,14 +80,28 @@ Un cambio se considera listo cuando:
 3. Si toca Android, pasa unit tests + build APK.
 4. No introduce nuevos errores de lint/sintaxis.
 
-## 8. Troubleshooting rapido
+## 8. Cobertura minima (recomendado en PR)
+
+Generar reporte de cobertura para validar confiabilidad de cambios:
+
+```powershell
+python -m pytest backend/tests --cov=backend/app --cov-report=term-missing
+```
+
+Si `pytest-cov` no esta instalado:
+
+```powershell
+python -m pip install pytest-cov
+```
+
+## 9. Troubleshooting rapido
 
 ### ModuleNotFoundError en tests
 
 Instalar dependencias faltantes en el entorno activo:
 
 ```powershell
-d:/Ameba/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+python -m pip install -r backend/requirements.txt
 ```
 
 ### Fallos por secretos JWT
@@ -104,10 +118,10 @@ La suite de salud/metricas espera que `/metrics` responda solo con JWT valido.
 Si hay problemas por clientes HTTP compartidos, reiniciar entorno y reintentar suite completa:
 
 ```powershell
-d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests -q
+python -m pytest backend/tests -q
 ```
 
-## 8. Perfiles fijos LLM Breaker (dev/staging/prod)
+## 10. Perfiles fijos LLM Breaker (dev/staging/prod)
 
 Se implemento una tabla fija de parametros LLM breaker/retry en [.env.example](.env.example).
 Por defecto, ese archivo trae valores de STAGING.
@@ -145,11 +159,21 @@ Por defecto, ese archivo trae valores de STAGING.
 ### Validacion minima tras aplicar perfil
 
 ```powershell
-d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests/test_llm_service.py -q
-d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests/test_consult.py -q
+python -m pytest backend/tests/test_llm_service.py -q
+python -m pytest backend/tests/test_consult.py -q
 ```
 
-## 9. Release readiness automatizado (GO/NO-GO tecnico)
+## 11. Benchmark basico de backend
+
+Con backend levantado, medir latencia/throughput de un endpoint:
+
+```powershell
+python scripts/benchmark_backend.py --url http://localhost:8000/health --requests 500 --concurrency 25
+```
+
+Salida esperada: `throughput_rps`, `latency_p50_ms`, `latency_p95_ms`, `latency_p99_ms` y `success_rate`.
+
+## 12. Release readiness automatizado (GO/NO-GO tecnico)
 
 Para validar una release de forma automatizada en Windows:
 
@@ -169,7 +193,7 @@ Notas:
 - `AUTO_GO` significa que pasaron pruebas tecnicas automatizadas.
 - La decision final de release requiere completar el gate manual y el seguimiento post-release.
 
-## 10. Probe manual post-release (24h)
+## 13. Probe manual post-release (24h)
 
 Durante las primeras 24 horas tras despliegue, ejecutar checkpoints periodicos:
 

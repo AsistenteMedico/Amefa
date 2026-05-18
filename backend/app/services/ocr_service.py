@@ -56,6 +56,17 @@ def preload_ocr_model() -> None:
     _get_easyocr_reader()
 
 
+def reset_ocr_runtime() -> None:
+    """Reset OCR runtime caches/state for deterministic tests and clean shutdowns."""
+    global _easyocr_reader, _paddle_ocr, _ocr_inflight
+    with _easyocr_lock:
+        _easyocr_reader = None
+    with _paddle_lock:
+        _paddle_ocr = None
+    with _ocr_inflight_lock:
+        _ocr_inflight = 0
+
+
 def _ocr_fallback_mode() -> str:
     mode = os.getenv("AI_OCR_FALLBACK_MODE", "on_low_confidence").strip().lower()
     if mode not in _OCR_FALLBACK_MODES:

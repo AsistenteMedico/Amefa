@@ -84,7 +84,7 @@ def require_jwt(authorization: str = Header(default="")) -> dict:
 
 
 @app.get("/metrics")
-def metrics(request: Request) -> JSONResponse:
+def metrics(request: Request, _: dict = Depends(require_jwt)) -> JSONResponse:
     return metrics_response()
 
 

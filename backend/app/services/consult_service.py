@@ -144,6 +144,17 @@ def _close_stage_executor() -> None:
 atexit.register(_close_stage_executor)
 
 
+def reset_consult_runtime() -> None:
+    """Reset consult runtime shared state for deterministic tests and hot-reload scenarios."""
+    _close_stage_executor()
+    with _stage_semaphore_lock:
+        _stage_semaphores.clear()
+    with _stage_limit_cache_lock:
+        _stage_limit_cache.clear()
+    with _stage_inflight_lock:
+        _stage_inflight.clear()
+
+
 def _consult_total_budget_seconds() -> float:
     return _env_float("AI_CONSULT_TOTAL_BUDGET_SECONDS", 20.0, 0.1, 300.0)
 

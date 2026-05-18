@@ -84,6 +84,11 @@ def close_llm_client() -> None:
         _breaker_reset("llm")
 
 
+def reset_llm_runtime() -> None:
+    """Reset LLM runtime state (client + breaker) for deterministic tests."""
+    close_llm_client()
+
+
 def preload_llm_client() -> None:
     # Keep startup hook lightweight, but create HTTP client so first LLM request is faster.
     _get_llm_client()
