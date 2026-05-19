@@ -82,6 +82,16 @@ def test_reset_config_cache_reloads_environment(monkeypatch):
     assert cfg_2.rate_limit_per_minute == 120
 
 
+def test_app_config_accepts_legacy_rate_limit_suffix(monkeypatch):
+    reset_config_cache()
+    _base_env(monkeypatch)
+    monkeypatch.setenv("RATE_LIMIT_PER_MINUTE", "60/minute")
+
+    cfg = AppConfig.from_env()
+
+    assert cfg.rate_limit_per_minute == 60
+
+
 def test_set_config_for_tests_overrides_cached_config(monkeypatch):
     reset_config_cache()
     _base_env(monkeypatch)

@@ -241,7 +241,7 @@ class AppConfig:
             app_env=_parse_enum(os.getenv("APP_ENV", "production"), ["development", "staging", "production"]),
             log_level=_parse_enum(os.getenv("LOG_LEVEL", "INFO"), ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]),
             cors_allowed_origins=cors_list or ["https://localhost"],
-            rate_limit_per_minute=_parse_int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"), 10, 1000),
+            rate_limit_per_minute=_parse_rate_limit_per_minute(os.getenv("RATE_LIMIT_PER_MINUTE", "60")),
             ai_preload_models=legacy_preload,
             ai_preload_http_clients=preload_http,
             ai_preload_stt=preload_stt,
@@ -297,6 +297,18 @@ def _parse_int(value: str | None, min_val: int = -2147483648, max_val: int = 214
         return v
     except ValueError as e:
         raise ValueError(f"Invalid integer: {value}") from e
+
+
+def _parse_rate_limit_per_minute(value: str | None) -> int:
+    """Parse a rate limit configured either as `60` or legacy `60/minute`."""
+    if not value:
+        return 60
+
+    normalized = value.strip().lower()
+    if normalized.endswith("/minute"):
+        normalized = normalized[: -len("/minute")].strip()
+
+    return _parse_int(normalized, 10, 1000)
 
 
 def _parse_float(value: str | None, min_val: float = 0.0, max_val: float = float("inf")) -> float:

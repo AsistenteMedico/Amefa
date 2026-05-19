@@ -147,7 +147,7 @@ Los tests requieren `JWT_SECRET=TEST_SECRET` y `OTEL_ENABLED=false` (configurado
 | `JWT_PREVIOUS_SECRET` | Clave anterior (rotación) | Vacío = deshabilitado |
 | `JWT_EXPIRES_SECONDS` | TTL del token | `900` |
 | `CORS_ALLOWED_ORIGINS` | Orígenes CORS permitidos | `https://localhost` |
-| `RATE_LIMIT_PER_MINUTE` | Límite global por IP | `60/minute` |
+| `RATE_LIMIT_PER_MINUTE` | Límite global por IP | `60` |
 | `OTEL_ENABLED` | Activa OpenTelemetry | `true` (poner `false` en tests) |
 | `LOG_LEVEL` | Nivel de log | `INFO` |
 | `STORAGE_PERSIST` | Persistencia en disco | `false` |

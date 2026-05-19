@@ -37,6 +37,14 @@ def _rate_limit_key_func(request: Request) -> str:
     return get_remote_address(request) or "unknown-client"
 
 
+def _default_limit_from_env() -> str:
+    raw_value = (os.getenv("RATE_LIMIT_PER_MINUTE", "60") or "60").strip().lower()
+    if raw_value.endswith("/minute"):
+        raw_value = raw_value[: -len("/minute")].strip()
+    requests_per_minute = int(raw_value)
+    return f"{requests_per_minute}/minute"
+
+
 def build_limiter(max_requests_per_minute: int | None = None) -> Limiter:
     """
     Build a rate limiter.
@@ -48,6 +56,6 @@ def build_limiter(max_requests_per_minute: int | None = None) -> Limiter:
     if max_requests_per_minute is not None:
         default_limit = f"{max_requests_per_minute}/minute"
     else:
-        default_limit = os.getenv("RATE_LIMIT_PER_MINUTE", "60") + "/minute"
+        default_limit = _default_limit_from_env()
     
     return Limiter(key_func=_rate_limit_key_func, default_limits=[default_limit])
