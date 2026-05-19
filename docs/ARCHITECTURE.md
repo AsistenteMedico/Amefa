@@ -203,12 +203,13 @@ rag_service.retrieve_docs(query, top_k=3)
 ### Large Language Model (LLM)
 ```python
 llm_service.generate_response(context, query, language="es")
-  ├─ PRIMARY: Ollama (httpx.Client global)
+  ├─ PRIMARY: proveedor LLM configurable (httpx.Client global)
+  │    └─ Provider: ollama | openai_compatible
   │    └─ Model: configurable (llama3.1:8b-instruct default)
   │    └─ Timeout: 20s (configurable)
   │
   └─ FALLBACK: Respuesta estructurada determinista
-      └─ Si Ollama no disponible
+      └─ Si el proveedor LLM no disponible
 ```
 
 ### Text-to-Speech (TTS)
@@ -246,7 +247,8 @@ cfg = get_config()
 # Acceso tipado:
 cfg.stt.enabled        # bool
 cfg.ocr.engine         # "easyocr"|"tesseract"|"paddle"
-cfg.llm.ollama_url     # str
+cfg.llm.provider       # "ollama"|"openai_compatible"
+cfg.llm.base_url       # str
 cfg.storage.persist    # bool
 cfg.jwt.secret         # str (validado >= 32 chars)
 ```

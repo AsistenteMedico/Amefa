@@ -221,8 +221,10 @@ LOG_LEVEL=INFO
 
 # ── AI Services (default: disabled, stub behavior) ──
 AI_LLM_ENABLED=false
-AI_LLM_MODEL=llama3.1:8b-instruct        # If ollama local
-AI_LLM_OLLAMA_URL=http://ollama:11434
+AI_LLM_PROVIDER=ollama                   # ollama | openai_compatible
+AI_LLM_MODEL=llama3.1:8b-instruct
+AI_LLM_BASE_URL=http://ollama:11434      # or https://provider.example/v1
+AI_LLM_OLLAMA_URL=http://ollama:11434    # legacy alias for ollama deployments
 
 AI_TTS_ENABLED=false
 AI_TTS_MODEL=musicgen

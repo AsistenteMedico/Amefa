@@ -63,6 +63,26 @@ class _UnexpectedLLMClient:
         raise AssertionError("client.post no deberia ejecutarse con una URL Ollama invalida")
 
 
+class _OpenAICompatibleClient:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict, dict | None]] = []
+
+    def post(self, url: str, json: dict, headers: dict | None = None):
+        self.calls.append((url, json, headers))
+        return _FakeLLMResponse(
+            status_code=200,
+            payload={
+                "choices": [
+                    {
+                        "message": {
+                            "content": '{"patient_friendly_answer":"ok-openai","clinical_summary":"sum","red_flags":[],"next_steps":[],"confidence":"0.81"}'
+                        }
+                    }
+                ]
+            },
+        )
+
+
 def test_llm_client_reused_when_timeout_unchanged(monkeypatch) -> None:
     monkeypatch.setenv("AI_LLM_TIMEOUT_SECONDS", "20")
     llm_service.close_llm_client()
@@ -303,8 +323,10 @@ def test_llm_rejects_invalid_ollama_url_before_request(monkeypatch) -> None:
         "get_llm_settings",
         lambda: llm_service.LLMConfig(
             enabled=True,
-            ollama_url="http://169.254.169.254:80",
+            provider="ollama",
+            base_url="http://169.254.169.254:80",
             model="llama3.1:8b-instruct",
+            api_key=None,
             timeout_seconds=20.0,
             retry_attempts=3,
             retry_backoff_seconds=0.15,
@@ -328,3 +350,46 @@ def test_llm_rejects_invalid_ollama_url_before_request(monkeypatch) -> None:
 
     assert out is None
     assert client.calls == 0
+
+
+def test_llm_openai_compatible_provider_uses_chat_completions(monkeypatch) -> None:
+    runtime = llm_service.get_llm_runtime()
+    client = _OpenAICompatibleClient()
+
+    monkeypatch.setattr(runtime, "_get_llm_client", lambda: client)
+    monkeypatch.setattr(runtime, "_sleep", lambda _seconds: None)
+    monkeypatch.setattr(
+        llm_service,
+        "get_llm_settings",
+        lambda: llm_service.LLMConfig(
+            enabled=True,
+            provider="openai_compatible",
+            base_url="https://api.openai.example/v1",
+            model="gpt-4o-mini",
+            api_key="secret-token",
+            timeout_seconds=20.0,
+            retry_attempts=2,
+            retry_backoff_seconds=0.15,
+            retry_max_total_backoff_seconds=0.60,
+            circuit_breaker_enabled=False,
+            circuit_breaker_failure_threshold=5,
+            circuit_breaker_cooldown_seconds=20.0,
+            retry_sleep_enabled=False,
+        ),
+    )
+
+    out = llm_service._generate_with_provider(
+        query_type="general",
+        transcript="hola",
+        ocr_text="",
+        urgency_level="low",
+        recommended_action="descanso",
+        context_summary="resumen",
+        citations=[],
+    )
+
+    assert out is not None
+    assert out["patient_friendly_answer"] == "ok-openai"
+    assert client.calls[0][0] == "https://api.openai.example/v1/chat/completions"
+    assert client.calls[0][1]["model"] == "gpt-4o-mini"
+    assert client.calls[0][2] == {"Authorization": "Bearer secret-token"}

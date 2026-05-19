@@ -81,10 +81,12 @@ class RAGConfig:
 
 @dataclass(frozen=True)
 class LLMConfig:
-    """Large Language Model (Ollama) configuration."""
+    """Large Language Model provider configuration."""
     enabled: bool
-    ollama_url: str
+    provider: Literal["ollama", "openai_compatible"]
+    base_url: str
     model: str
+    api_key: str | None
     timeout_seconds: float
     retry_attempts: int
     retry_backoff_seconds: float
@@ -94,12 +96,27 @@ class LLMConfig:
     circuit_breaker_cooldown_seconds: float
     retry_sleep_enabled: bool
 
+    @property
+    def ollama_url(self) -> str:
+        """Legacy alias kept for compatibility while callers migrate to base_url."""
+        return self.base_url
+
     @classmethod
     def from_env(cls) -> "LLMConfig":
+        provider = _parse_enum(os.getenv("AI_LLM_PROVIDER", "ollama"), ["ollama", "openai_compatible"])
+        raw_base_url = (os.getenv("AI_LLM_BASE_URL", "") or "").strip()
+        if not raw_base_url:
+            if provider == "ollama":
+                raw_base_url = os.getenv("AI_LLM_OLLAMA_URL", "http://ollama:11434")
+            else:
+                raw_base_url = "http://localhost:8000/v1"
+
         return cls(
             enabled=_parse_bool(os.getenv("AI_LLM_ENABLED", "false")),
-            ollama_url=_parse_ollama_url(os.getenv("AI_LLM_OLLAMA_URL", "http://ollama:11434")),
+            provider=provider,
+            base_url=_parse_llm_base_url(provider, raw_base_url),
             model=os.getenv("AI_LLM_MODEL", "llama3.1:8b-instruct").strip(),
+            api_key=_parse_optional_str(os.getenv("AI_LLM_API_KEY")),
             timeout_seconds=_parse_float(os.getenv("AI_LLM_TIMEOUT_SECONDS", "20"), 5.0, 120.0),
             retry_attempts=_parse_int(os.getenv("AI_LLM_RETRY_ATTEMPTS", "3"), 1, 5),
             retry_backoff_seconds=_parse_float(os.getenv("AI_LLM_RETRY_BACKOFF_SECONDS", "0.15"), 0.0, 2.0),
@@ -250,6 +267,13 @@ def _parse_bool(value: str | None) -> bool:
     return value.strip().lower() in ("true", "1", "yes", "on")
 
 
+def _parse_optional_str(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    return stripped or None
+
+
 def _parse_enum(value: str | None, allowed: list[str]) -> str:
     """Parse and validate enum value."""
     if not value:
@@ -307,6 +331,31 @@ def _parse_ollama_url(value: str | None) -> str:
         raise ValueError("AI_LLM_OLLAMA_URL must not include path, query string or fragment")
 
     return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), "", "", "")).rstrip("/")
+
+
+def _parse_http_base_url(value: str | None, *, env_name: str) -> str:
+    raw = (value or "").strip()
+    parsed = urlsplit(raw)
+
+    if parsed.scheme not in {"http", "https"}:
+        raise ValueError(f"{env_name} must use http or https")
+    if not parsed.hostname:
+        raise ValueError(f"{env_name} must include a host")
+    if parsed.username or parsed.password:
+        raise ValueError(f"{env_name} must not include credentials")
+    if parsed.query or parsed.fragment:
+        raise ValueError(f"{env_name} must not include query string or fragment")
+
+    path = parsed.path.rstrip("/")
+    return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), path, "", ""))
+
+
+def _parse_llm_base_url(provider: str, value: str | None) -> str:
+    if provider == "ollama":
+        return _parse_ollama_url(value)
+    if provider == "openai_compatible":
+        return _parse_http_base_url(value, env_name="AI_LLM_BASE_URL")
+    raise ValueError(f"Unsupported AI_LLM_PROVIDER: {provider}")
 
 
 # ─── Config Provider (singleton facade) ───────────────────────────────────────

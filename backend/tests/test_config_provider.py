@@ -38,6 +38,7 @@ def _base_env(monkeypatch):
     monkeypatch.setenv("AI_RAG_TOP_K", "3")
 
     monkeypatch.setenv("AI_LLM_ENABLED", "false")
+    monkeypatch.setenv("AI_LLM_PROVIDER", "ollama")
     monkeypatch.setenv("AI_LLM_OLLAMA_URL", "http://ollama:11434")
     monkeypatch.setenv("AI_LLM_MODEL", "llama3.1:8b-instruct")
     monkeypatch.setenv("AI_LLM_TIMEOUT_SECONDS", "20")
@@ -120,4 +121,20 @@ def test_app_config_accepts_local_ollama_url(monkeypatch):
 
     cfg = AppConfig.from_env()
 
-    assert cfg.llm.ollama_url == "http://localhost:11434"
+    assert cfg.llm.provider == "ollama"
+    assert cfg.llm.base_url == "http://localhost:11434"
+
+
+def test_app_config_accepts_openai_compatible_base_url(monkeypatch):
+    reset_config_cache()
+    _base_env(monkeypatch)
+    monkeypatch.setenv("AI_LLM_PROVIDER", "openai_compatible")
+    monkeypatch.delenv("AI_LLM_OLLAMA_URL", raising=False)
+    monkeypatch.setenv("AI_LLM_BASE_URL", "https://api.openai.example/v1/")
+    monkeypatch.setenv("AI_LLM_API_KEY", "test-key")
+
+    cfg = AppConfig.from_env()
+
+    assert cfg.llm.provider == "openai_compatible"
+    assert cfg.llm.base_url == "https://api.openai.example/v1"
+    assert cfg.llm.api_key == "test-key"

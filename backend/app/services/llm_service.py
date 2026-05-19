@@ -7,7 +7,7 @@ from typing import Any, Protocol
 from collections.abc import Callable
 
 import httpx
-from backend.app.config import LLMConfig, _parse_ollama_url
+from backend.app.config import LLMConfig, _parse_llm_base_url
 
 try:
     from backend.observability.metrics import AI_RETRY_COUNTER as _AI_RETRY_COUNTER
@@ -69,8 +69,8 @@ def _get_llm_cache_client() -> object | None:
     return _llm_cache_client
 
 
-def _llm_cache_key(query_type: str, transcript: str, ocr_text: str) -> str:
-    content = f"{query_type}|{transcript}|{ocr_text}"
+def _llm_cache_key(provider: str, model: str, query_type: str, transcript: str, ocr_text: str) -> str:
+    content = f"{provider}|{model}|{query_type}|{transcript}|{ocr_text}"
     return "ameba:llm_cache:" + json.dumps(content, sort_keys=True).__hash__().__abs__().__format__("016x")[:16]
 
 
@@ -331,6 +331,168 @@ class LlmRuntime:
         else:
             self._breaker_metric("failure_counted")
 
+    def _provider_headers(self, cfg: LLMConfig) -> dict[str, str]:
+        headers: dict[str, str] = {}
+        if cfg.api_key:
+            headers["Authorization"] = f"Bearer {cfg.api_key}"
+        return headers
+
+    def _post_json(
+        self,
+        client: httpx.Client,
+        url: str,
+        body: dict[str, Any],
+        headers: dict[str, str],
+    ) -> httpx.Response:
+        if headers:
+            return client.post(url, json=body, headers=headers)
+        return client.post(url, json=body)
+
+    def _provider_system_prompt(self) -> str:
+        return (
+            "Eres un asistente clinico orientativo. "
+            "No diagnosticas de forma definitiva ni prescribes tratamiento personalizado. "
+            "Debes responder SOLO en JSON valido con este esquema exacto: "
+            "{"
+            "\"patient_friendly_answer\": string,"
+            "\"clinical_summary\": string,"
+            "\"red_flags\": [string],"
+            "\"next_steps\": [string],"
+            "\"confidence\": string"
+            "}."
+        )
+
+    def _request_ollama(
+        self,
+        client: httpx.Client,
+        *,
+        cfg: LLMConfig,
+        base_url: str,
+        system_prompt: str,
+        user_payload: dict[str, Any],
+    ) -> httpx.Response:
+        body = {
+            "model": cfg.model,
+            "prompt": f"SYSTEM:\n{system_prompt}\n\nUSER:\n{json.dumps(user_payload, ensure_ascii=False)}",
+            "stream": False,
+            "format": "json",
+            "options": {
+                "temperature": 0.2,
+            },
+        }
+        return self._post_json(client, f"{base_url}/api/generate", body, self._provider_headers(cfg))
+
+    def _request_openai_compatible(
+        self,
+        client: httpx.Client,
+        *,
+        cfg: LLMConfig,
+        base_url: str,
+        system_prompt: str,
+        user_payload: dict[str, Any],
+    ) -> httpx.Response:
+        body = {
+            "model": cfg.model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
+            ],
+            "response_format": {"type": "json_object"},
+            "temperature": 0.2,
+        }
+        return self._post_json(client, f"{base_url}/chat/completions", body, self._provider_headers(cfg))
+
+    def _request_provider(
+        self,
+        client: httpx.Client,
+        *,
+        cfg: LLMConfig,
+        base_url: str,
+        system_prompt: str,
+        user_payload: dict[str, Any],
+    ) -> httpx.Response:
+        if cfg.provider == "ollama":
+            return self._request_ollama(
+                client,
+                cfg=cfg,
+                base_url=base_url,
+                system_prompt=system_prompt,
+                user_payload=user_payload,
+            )
+        if cfg.provider == "openai_compatible":
+            return self._request_openai_compatible(
+                client,
+                cfg=cfg,
+                base_url=base_url,
+                system_prompt=system_prompt,
+                user_payload=user_payload,
+            )
+        raise ValueError(f"Unsupported AI_LLM_PROVIDER: {cfg.provider}")
+
+    def _extract_provider_raw_text(self, cfg: LLMConfig, response: httpx.Response) -> str:
+        payload = response.json()
+        if cfg.provider == "ollama":
+            return str(payload.get("response", ""))
+
+        choices = payload.get("choices")
+        if not isinstance(choices, list) or not choices:
+            raise ValueError("LLM response missing choices")
+        message = choices[0].get("message", {}) if isinstance(choices[0], dict) else {}
+        raw = message.get("content", "")
+        if isinstance(raw, list):
+            parts: list[str] = []
+            for item in raw:
+                if isinstance(item, dict):
+                    parts.append(str(item.get("text", item.get("content", ""))))
+                else:
+                    parts.append(str(item))
+            return "".join(parts)
+        return str(raw)
+
+    def _normalize_structured_output(
+        self,
+        raw: str,
+        *,
+        provider: str,
+        base_url: str,
+        model: str,
+        query_type: str,
+    ) -> dict[str, Any] | None:
+        parsed = json.loads(raw)
+        if not isinstance(parsed, dict):
+            _log.warning(
+                "LLM invalid response type provider=%s base_url=%s model=%s query_type=%s",
+                provider,
+                base_url,
+                model,
+                query_type,
+            )
+            return None
+
+        answer = str(parsed.get("patient_friendly_answer", "")).strip()
+        summary = str(parsed.get("clinical_summary", "")).strip()
+        red_flags = parsed.get("red_flags", [])
+        next_steps = parsed.get("next_steps", [])
+        conf = str(parsed.get("confidence", "0.70")).strip() or "0.70"
+
+        if not answer:
+            _log.warning(
+                "LLM empty patient_friendly_answer provider=%s base_url=%s model=%s query_type=%s",
+                provider,
+                base_url,
+                model,
+                query_type,
+            )
+            return None
+
+        return {
+            "patient_friendly_answer": answer,
+            "clinical_summary": summary or "Analisis orientativo generado por LLM clinico.",
+            "red_flags": [str(item) for item in red_flags] if isinstance(red_flags, list) else [],
+            "next_steps": [str(item) for item in next_steps] if isinstance(next_steps, list) else [],
+            "confidence": conf,
+        }
+
     def generate_structured_clinical_response(
         self,
         *,
@@ -342,15 +504,16 @@ class LlmRuntime:
         context_summary: str,
         citations: list[str],
     ) -> dict[str, Any]:
+        cfg = get_llm_settings()
+
         # Caché de respuestas LLM (opt-in, desactivada por defecto)
-        _cache_key = _llm_cache_key(query_type, transcript, ocr_text)
+        _cache_key = _llm_cache_key(cfg.provider, cfg.model, query_type, transcript, ocr_text)
         cached = _llm_cache_get(_cache_key)
         if cached is not None:
             return cached
 
-        cfg = get_llm_settings()
         if cfg.enabled:
-            llm_out = self._generate_with_ollama(
+            llm_out = self._generate_with_provider(
                 query_type=query_type,
                 transcript=transcript,
                 ocr_text=ocr_text,
@@ -374,7 +537,7 @@ class LlmRuntime:
         )
         return result
 
-    def _generate_with_ollama(
+    def _generate_with_provider(
         self,
         *,
         query_type: str,
@@ -387,10 +550,11 @@ class LlmRuntime:
     ) -> dict[str, Any] | None:
         cfg = get_llm_settings()
         try:
-            base_url = _parse_ollama_url(cfg.ollama_url)
+            base_url = _parse_llm_base_url(cfg.provider, cfg.base_url)
         except ValueError as exc:
-            _log.error("LLM invalid AI_LLM_OLLAMA_URL=%s: %s", cfg.ollama_url, exc)
+            _log.error("LLM invalid config provider=%s base_url=%s: %s", cfg.provider, cfg.base_url, exc)
             return None
+        provider = cfg.provider
         model = cfg.model
         retry_attempts = int(cfg.retry_attempts)
         retry_backoff_base = float(cfg.retry_backoff_seconds)
@@ -402,25 +566,15 @@ class LlmRuntime:
         if self._breaker_is_open(breaker_enabled):
             self._breaker_metric("fast_fail")
             _log.warning(
-                "LLM circuit breaker open, fast-fail base_url=%s model=%s query_type=%s",
+                "LLM circuit breaker open, fast-fail provider=%s base_url=%s model=%s query_type=%s",
+                provider,
                 base_url,
                 model,
                 query_type,
             )
             return None
 
-        system_prompt = (
-            "Eres un asistente clinico orientativo. "
-            "No diagnosticas de forma definitiva ni prescribes tratamiento personalizado. "
-            "Debes responder SOLO en JSON valido con este esquema exacto: "
-            "{"
-            "\"patient_friendly_answer\": string,"
-            "\"clinical_summary\": string,"
-            "\"red_flags\": [string],"
-            "\"next_steps\": [string],"
-            "\"confidence\": string"
-            "}."
-        )
+        system_prompt = self._provider_system_prompt()
 
         user_payload = {
             "query_type": query_type,
@@ -432,16 +586,6 @@ class LlmRuntime:
             "citations": citations,
         }
 
-        body = {
-            "model": model,
-            "prompt": f"SYSTEM:\n{system_prompt}\n\nUSER:\n{json.dumps(user_payload, ensure_ascii=False)}",
-            "stream": False,
-            "format": "json",
-            "options": {
-                "temperature": 0.2,
-            },
-        }
-
         try:
             client = self._get_llm_client()
             resp: httpx.Response | None = None
@@ -449,7 +593,13 @@ class LlmRuntime:
 
             for attempt in range(1, retry_attempts + 1):
                 try:
-                    resp = client.post(f"{base_url}/api/generate", json=body)
+                    resp = self._request_provider(
+                        client,
+                        cfg=cfg,
+                        base_url=base_url,
+                        system_prompt=system_prompt,
+                        user_payload=user_payload,
+                    )
                     resp.raise_for_status()
                     self._breaker_on_success(breaker_enabled)
                     break
@@ -457,7 +607,8 @@ class LlmRuntime:
                     status_code = exc.response.status_code
                     if attempt >= retry_attempts or not self._should_retry_status(status_code):
                         _log.warning(
-                            "LLM HTTP error base_url=%s model=%s query_type=%s status=%s attempt=%s/%s error=%s",
+                            "LLM HTTP error provider=%s base_url=%s model=%s query_type=%s status=%s attempt=%s/%s error=%s",
+                            provider,
                             base_url,
                             model,
                             query_type,
@@ -480,7 +631,8 @@ class LlmRuntime:
 
                     delay = self._capped_backoff(attempt, slept_so_far, retry_backoff_base, retry_max_backoff)
                     _log.warning(
-                        "LLM transient HTTP error, retrying base_url=%s model=%s query_type=%s status=%s attempt=%s/%s backoff=%.3fs",
+                        "LLM transient HTTP error, retrying provider=%s base_url=%s model=%s query_type=%s status=%s attempt=%s/%s backoff=%.3fs",
+                        provider,
                         base_url,
                         model,
                         query_type,
@@ -497,7 +649,8 @@ class LlmRuntime:
                 except httpx.RequestError as exc:
                     if attempt >= retry_attempts:
                         _log.warning(
-                            "LLM request error base_url=%s model=%s query_type=%s attempt=%s/%s error=%s",
+                            "LLM request error provider=%s base_url=%s model=%s query_type=%s attempt=%s/%s error=%s",
+                            provider,
                             base_url,
                             model,
                             query_type,
@@ -519,7 +672,8 @@ class LlmRuntime:
 
                     delay = self._capped_backoff(attempt, slept_so_far, retry_backoff_base, retry_max_backoff)
                     _log.warning(
-                        "LLM transient request error, retrying base_url=%s model=%s query_type=%s attempt=%s/%s backoff=%.3fs error=%s",
+                        "LLM transient request error, retrying provider=%s base_url=%s model=%s query_type=%s attempt=%s/%s backoff=%.3fs error=%s",
+                        provider,
                         base_url,
                         model,
                         query_type,
@@ -537,35 +691,38 @@ class LlmRuntime:
             if resp is None:
                 return None
 
-            raw = resp.json().get("response", "")
-            parsed = json.loads(raw)
-            if not isinstance(parsed, dict):
-                _log.warning("LLM invalid response type base_url=%s model=%s query_type=%s", base_url, model, query_type)
-                return None
-
-            answer = str(parsed.get("patient_friendly_answer", "")).strip()
-            summary = str(parsed.get("clinical_summary", "")).strip()
-            red_flags = parsed.get("red_flags", [])
-            next_steps = parsed.get("next_steps", [])
-            conf = str(parsed.get("confidence", "0.70")).strip() or "0.70"
-
-            if not answer:
-                _log.warning("LLM empty patient_friendly_answer base_url=%s model=%s query_type=%s", base_url, model, query_type)
-                return None
-
-            return {
-                "patient_friendly_answer": answer,
-                "clinical_summary": summary or "Analisis orientativo generado por LLM clinico.",
-                "red_flags": [str(item) for item in red_flags] if isinstance(red_flags, list) else [],
-                "next_steps": [str(item) for item in next_steps] if isinstance(next_steps, list) else [],
-                "confidence": conf,
-            }
+            raw = self._extract_provider_raw_text(cfg, resp)
+            return self._normalize_structured_output(
+                raw,
+                provider=provider,
+                base_url=base_url,
+                model=model,
+                query_type=query_type,
+            )
         except json.JSONDecodeError as exc:
-            _log.warning("LLM JSON decode error base_url=%s model=%s query_type=%s error=%s", base_url, model, query_type, exc)
+            _log.warning(
+                "LLM JSON decode error provider=%s base_url=%s model=%s query_type=%s error=%s",
+                provider,
+                base_url,
+                model,
+                query_type,
+                exc,
+            )
+            return None
+        except ValueError as exc:
+            _log.warning(
+                "LLM invalid provider response provider=%s base_url=%s model=%s query_type=%s error=%s",
+                provider,
+                base_url,
+                model,
+                query_type,
+                exc,
+            )
             return None
         except Exception as exc:
             _log.warning(
-                "LLM unexpected error base_url=%s model=%s query_type=%s error=%s",
+                "LLM unexpected error provider=%s base_url=%s model=%s query_type=%s error=%s",
+                provider,
                 base_url,
                 model,
                 query_type,
@@ -573,6 +730,27 @@ class LlmRuntime:
                 exc_info=True,
             )
             return None
+
+    def _generate_with_ollama(
+        self,
+        *,
+        query_type: str,
+        transcript: str,
+        ocr_text: str,
+        urgency_level: str,
+        recommended_action: str,
+        context_summary: str,
+        citations: list[str],
+    ) -> dict[str, Any] | None:
+        return self._generate_with_provider(
+            query_type=query_type,
+            transcript=transcript,
+            ocr_text=ocr_text,
+            urgency_level=urgency_level,
+            recommended_action=recommended_action,
+            context_summary=context_summary,
+            citations=citations,
+        )
 
     def _fallback_structured_output(
         self,
@@ -754,6 +932,27 @@ def generate_structured_clinical_response(
     citations: list[str],
 ) -> dict[str, Any]:
     return _llm_runtime.generate_structured_clinical_response(
+        query_type=query_type,
+        transcript=transcript,
+        ocr_text=ocr_text,
+        urgency_level=urgency_level,
+        recommended_action=recommended_action,
+        context_summary=context_summary,
+        citations=citations,
+    )
+
+
+def _generate_with_provider(
+    *,
+    query_type: str,
+    transcript: str,
+    ocr_text: str,
+    urgency_level: str,
+    recommended_action: str,
+    context_summary: str,
+    citations: list[str],
+) -> dict[str, Any] | None:
+    return _llm_runtime._generate_with_provider(
         query_type=query_type,
         transcript=transcript,
         ocr_text=ocr_text,

@@ -211,13 +211,16 @@ CORS_ALLOWED_ORIGINS=https://localhost,https://192.168.1.100,https://app.healthc
 | `AI_EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | HuggingFace embedding model |
 | `AI_RAG_TOP_K` | `3` | Number of documents to retrieve (1-10) |
 
-#### Large Language Model (LLM) — Ollama
+#### Large Language Model (LLM)
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `AI_LLM_ENABLED` | `false` | Enable/disable LLM (requires Ollama running) |
-| `AI_LLM_OLLAMA_URL` | `http://ollama:11434` | Ollama API URL (e.g., `http://localhost:11434` in dev) |
-| `AI_LLM_MODEL` | `llama3.1:8b-instruct` | Model name in Ollama (run `ollama list` to see available) |
+| `AI_LLM_ENABLED` | `false` | Enable/disable LLM provider integration |
+| `AI_LLM_PROVIDER` | `ollama` | Provider type: `ollama` or `openai_compatible` |
+| `AI_LLM_BASE_URL` | `http://ollama:11434` | Provider base URL. For OpenAI-compatible endpoints, use a `/v1` base URL |
+| `AI_LLM_OLLAMA_URL` | `http://ollama:11434` | Legacy alias kept for Ollama deployments |
+| `AI_LLM_API_KEY` | empty | Optional bearer token for providers that require authentication |
+| `AI_LLM_MODEL` | `llama3.1:8b-instruct` | Model name exposed by the configured provider |
 | `AI_LLM_TIMEOUT_SECONDS` | `20` | Timeout for LLM response (5-120 seconds) |
 | `AI_LLM_RETRY_ATTEMPTS` | `3` | Retries on transient errors (408, 429, 5xx). Range: 1-5 |
 | `AI_LLM_RETRY_BACKOFF_SECONDS` | `0.15` | Base exponential backoff between retries |
@@ -384,7 +387,8 @@ AI_OCR_ENABLED=true
 AI_OCR_ENGINE=easyocr
 AI_RAG_ENABLED=true
 AI_LLM_ENABLED=true
-AI_LLM_OLLAMA_URL=http://localhost:11434
+AI_LLM_PROVIDER=ollama
+AI_LLM_BASE_URL=http://localhost:11434
 AI_TTS_ENABLED=true
 AI_TTS_URL=http://localhost:8880
 
@@ -409,7 +413,8 @@ AI_OCR_ENGINE=easyocr
 AI_OCR_EASYOCR_GPU=true
 AI_RAG_ENABLED=true
 AI_LLM_ENABLED=true
-AI_LLM_OLLAMA_URL=http://ollama:11434
+AI_LLM_PROVIDER=ollama
+AI_LLM_BASE_URL=http://ollama:11434
 AI_TTS_ENABLED=true
 AI_TTS_URL=http://tts:8880
 
@@ -417,6 +422,20 @@ STORAGE_PERSIST=true
 STORAGE_DIR=/srv/storage
 AI_PRELOAD_MODELS=true
 RATE_LIMIT_PER_MINUTE=100
+```
+
+### OpenAI-Compatible Example
+```env
+APP_ENV=production
+LOG_LEVEL=INFO
+JWT_SECRET=${VAULT_SECRET_1}
+JWT_PREVIOUS_SECRET=${VAULT_SECRET_2}
+
+AI_LLM_ENABLED=true
+AI_LLM_PROVIDER=openai_compatible
+AI_LLM_BASE_URL=https://provider.example.com/v1
+AI_LLM_API_KEY=${LLM_PROVIDER_TOKEN}
+AI_LLM_MODEL=gpt-4o-mini
 ```
 
 ### Validation at Startup
