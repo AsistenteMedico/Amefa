@@ -1,20 +1,20 @@
 # AMEFA Complete Setup - Automatic Installation of All Dependencies
-# This script checks and installs everything needed to run AMEFA
+# This script checks and installs everything needed to run AMEFA.
 # Usage: PowerShell -ExecutionPolicy Bypass -File setup.ps1
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 Write-Host ""
-Write-Host "╔════════════════════════════════════════════════════════════════╗" -ForegroundColor Cyan
-Write-Host "║     AMEFA Complete Setup - Automatic Dependency Installer     ║" -ForegroundColor Cyan
-Write-Host "╚════════════════════════════════════════════════════════════════╝" -ForegroundColor Cyan
+Write-Host "================================================================" -ForegroundColor Cyan
+Write-Host "  AMEFA Complete Setup - Automatic Dependency Installer" -ForegroundColor Cyan
+Write-Host "================================================================" -ForegroundColor Cyan
 Write-Host ""
 
 $installedCount = 0
 $skippedCount = 0
 
-# ── Helper Functions ──────────────────────────────────────────────────────────
+# -- Helper Functions ---------------------------------------------------------
 function Check-And-Install {
     param(
         [string]$Name,
@@ -28,16 +28,16 @@ function Check-And-Install {
     
     try {
         $output = Invoke-Expression $TestVersion 2>&1
-        Write-Host "✓ $Name already installed: $output" -ForegroundColor Green
+        Write-Host "[OK] $Name already installed: $output" -ForegroundColor Green
         $global:skippedCount++
         return $true
     } catch {
-        Write-Host "✗ $Name not found - installing..." -ForegroundColor Red
+        Write-Host "[MISS] $Name not found - installing..." -ForegroundColor Red
         
         if ($InstallCommand) {
             Write-Host "  Running: $InstallCommand" -ForegroundColor Cyan
             Invoke-Expression $InstallCommand
-            Write-Host "✓ $Name installed successfully" -ForegroundColor Green
+            Write-Host "[OK] $Name installed successfully" -ForegroundColor Green
             $global:installedCount++
             return $true
         } else {
@@ -48,11 +48,11 @@ function Check-And-Install {
     }
 }
 
-# ── 1. Check Git ──────────────────────────────────────────────────────────────
+# -- 1. Check Git -------------------------------------------------------------
 Write-Host ""
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 Write-Host "Step 1/7: Checking Git" -ForegroundColor Cyan
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 
 $gitFound = Check-And-Install "Git" "git" `
     "git --version" `
@@ -66,22 +66,22 @@ if (-not $gitFound) {
     exit 1
 }
 
-# ── 2. Check Python ───────────────────────────────────────────────────────────
+# -- 2. Check Python ----------------------------------------------------------
 Write-Host ""
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 Write-Host "Step 2/7: Checking Python 3.9+" -ForegroundColor Cyan
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 
 $pythonFound = $false
 try {
     $pythonVersion = python --version 2>&1
     if ($pythonVersion -match "3\.[9-9]|[1-9][0-9]") {
-        Write-Host "✓ Python already installed: $pythonVersion" -ForegroundColor Green
+        Write-Host "[OK] Python already installed: $pythonVersion" -ForegroundColor Green
         $pythonFound = $true
         $skippedCount++
     }
 } catch {
-    Write-Host "✗ Python not found - attempting to install..." -ForegroundColor Red
+    Write-Host "[MISS] Python not found - attempting to install..." -ForegroundColor Red
     
     # Download Python installer
     $pythonUrl = "https://www.python.org/ftp/python/3.12.0/python-3.12.0-amd64.exe"
@@ -101,7 +101,7 @@ try {
             
             Start-Sleep -Seconds 5
             $pythonVersion = python --version 2>&1
-            Write-Host "✓ Python installed: $pythonVersion" -ForegroundColor Green
+            Write-Host "[OK] Python installed: $pythonVersion" -ForegroundColor Green
             $pythonFound = $true
             $installedCount++
         }
@@ -114,7 +114,7 @@ try {
         Start-Sleep -Seconds 5
         
         $pythonVersion = python --version 2>&1
-        Write-Host "✓ Python installed: $pythonVersion" -ForegroundColor Green
+        Write-Host "[OK] Python installed: $pythonVersion" -ForegroundColor Green
         $pythonFound = $true
         $installedCount++
     }
@@ -125,26 +125,26 @@ if (-not $pythonFound) {
     exit 1
 }
 
-# ── 3. Check Docker ───────────────────────────────────────────────────────────
+# -- 3. Check Docker ----------------------------------------------------------
 Write-Host ""
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 Write-Host "Step 3/7: Checking Docker Desktop" -ForegroundColor Cyan
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 
 $dockerFound = $false
 try {
     docker --version | Out-Null
     docker compose version | Out-Null
-    Write-Host "✓ Docker Desktop already installed" -ForegroundColor Green
+    Write-Host "[OK] Docker Desktop already installed" -ForegroundColor Green
     $dockerFound = $true
     $skippedCount++
 } catch {
-    Write-Host "✗ Docker Desktop not found - installing..." -ForegroundColor Red
+    Write-Host "[MISS] Docker Desktop not found - installing..." -ForegroundColor Red
     
     try {
         Write-Host "  Installing via winget..." -ForegroundColor Cyan
         & winget install Docker.DockerDesktop -e -h | Out-Null
-        Write-Host "✓ Docker Desktop installed" -ForegroundColor Green
+        Write-Host "[OK] Docker Desktop installed" -ForegroundColor Green
         Write-Host "  NOTE: Docker Desktop requires restart. Please restart your computer." -ForegroundColor Yellow
         $dockerFound = $true
         $installedCount++
@@ -155,65 +155,65 @@ try {
     }
 }
 
-# ── 4. Create .env ────────────────────────────────────────────────────────────
+# -- 4. Create .env -----------------------------------------------------------
 Write-Host ""
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 Write-Host "Step 4/7: Creating .env configuration" -ForegroundColor Cyan
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 
 if (-not (Test-Path ".env")) {
     Write-Host "Creating .env from .env.example..." -ForegroundColor Cyan
     Copy-Item ".env.example" ".env"
-    Write-Host "✓ .env created" -ForegroundColor Green
+    Write-Host "[OK] .env created" -ForegroundColor Green
     $installedCount++
 } else {
-    Write-Host "✓ .env already exists" -ForegroundColor Green
+    Write-Host "[OK] .env already exists" -ForegroundColor Green
     $skippedCount++
 }
 
-# ── 5. Create .venv ──────────────────────────────────────────────────────────
+# -- 5. Create .venv ----------------------------------------------------------
 Write-Host ""
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 Write-Host "Step 5/7: Creating Python virtual environment" -ForegroundColor Cyan
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 
 if (-not (Test-Path ".venv")) {
     Write-Host "Creating .venv..." -ForegroundColor Cyan
     python -m venv .venv
-    Write-Host "✓ Virtual environment created" -ForegroundColor Green
+    Write-Host "[OK] Virtual environment created" -ForegroundColor Green
     $installedCount++
     
     Write-Host "Activating and upgrading pip..." -ForegroundColor Cyan
     & .\.venv\Scripts\Activate.ps1
     python -m pip install --upgrade pip setuptools wheel --quiet
-    Write-Host "✓ pip upgraded" -ForegroundColor Green
+    Write-Host "[OK] pip upgraded" -ForegroundColor Green
 } else {
-    Write-Host "✓ .venv already exists" -ForegroundColor Green
+    Write-Host "[OK] .venv already exists" -ForegroundColor Green
     $skippedCount++
     & .\.venv\Scripts\Activate.ps1
 }
 
-# ── 6. Check Java (for Android) ───────────────────────────────────────────────
+# -- 6. Check Java (for Android) ----------------------------------------------
 Write-Host ""
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 Write-Host "Step 6/7: Checking Java 17 (for Android development)" -ForegroundColor Cyan
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 
 $javaFound = $false
 try {
     $javaVersion = java -version 2>&1
     if ($javaVersion -match "17|18|19|20|21") {
-        Write-Host "✓ Java already installed: $($javaVersion[0])" -ForegroundColor Green
+        Write-Host "[OK] Java already installed: $($javaVersion[0])" -ForegroundColor Green
         $javaFound = $true
         $skippedCount++
     }
 } catch {
-    Write-Host "✗ Java 17 not found - installing..." -ForegroundColor Red
+    Write-Host "[MISS] Java 17 not found - installing..." -ForegroundColor Red
     
     try {
         Write-Host "  Installing via winget..." -ForegroundColor Cyan
         & winget install EclipseAdoptium.Temurin.17 -e -h | Out-Null
-        Write-Host "✓ Java 17 installed" -ForegroundColor Green
+        Write-Host "[OK] Java 17 installed" -ForegroundColor Green
         $javaFound = $true
         $installedCount++
     } catch {
@@ -222,19 +222,19 @@ try {
     }
 }
 
-# ── 7. Summary ────────────────────────────────────────────────────────────────
+# -- 7. Summary ---------------------------------------------------------------
 Write-Host ""
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 Write-Host "Setup Complete!" -ForegroundColor Green
-Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "===============================================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "Summary:" -ForegroundColor Cyan
-Write-Host "  ✓ Dependencies checked/installed: $installedCount" -ForegroundColor Green
-Write-Host "  ✓ Dependencies already present: $skippedCount" -ForegroundColor Green
+Write-Host "  [OK] Dependencies checked/installed: $installedCount" -ForegroundColor Green
+Write-Host "  [OK] Dependencies already present: $skippedCount" -ForegroundColor Green
 Write-Host ""
 
 if (-not $dockerFound) {
-    Write-Host "⚠️  Docker Desktop still needs to be installed manually:" -ForegroundColor Yellow
+    Write-Host "[WARN] Docker Desktop still needs to be installed manually:" -ForegroundColor Yellow
     Write-Host "   https://www.docker.com/products/docker-desktop/" -ForegroundColor Yellow
     Write-Host ""
 }
