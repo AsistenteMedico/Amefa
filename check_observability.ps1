@@ -10,3 +10,6 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $ScriptDir
 
 & .\.venv\Scripts\python.exe scripts\check_observability.py @Args
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
