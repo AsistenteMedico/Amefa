@@ -37,6 +37,18 @@ def _admin_subjects() -> set[str]:
     return {item.strip() for item in raw.split(",") if item.strip()}
 
 
+def _normalize_subject(subject: str) -> str:
+    normalized = subject.strip()
+    if not normalized:
+        raise ValueError("Invalid JWT subject")
+    return normalized
+
+
+def _normalize_device_id(device_id: str | None) -> str | None:
+    normalized = (device_id or "").strip()
+    return normalized if normalized else None
+
+
 def role_for_subject(subject: str) -> str:
     return "admin" if subject.strip() in _admin_subjects() else "user"
 
@@ -44,14 +56,17 @@ def role_for_subject(subject: str) -> str:
 def create_access_token(subject: str, *, role: str | None = None) -> str:
     now = datetime.now(timezone.utc)
     expire = now + timedelta(seconds=token_ttl_seconds())
+    normalized_subject = _normalize_subject(subject)
     normalized_role = _normalize_role(role or role_for_subject(subject))
     payload = {
-        "sub": subject,
+        "sub": normalized_subject,
         "role": normalized_role,
         "iat": int(now.timestamp()),
         "exp": int(expire.timestamp()),
         "jti": str(uuid.uuid4()),
     }
+    if normalized_role == "user":
+        payload["device_id"] = normalized_subject
     return jwt.encode(payload, _current_secret(), algorithm=ALGORITHM)
 
 
@@ -65,6 +80,10 @@ def decode_token(token: str) -> dict:
         try:
             payload = jwt.decode(token, secret, algorithms=[ALGORITHM])
             payload["role"] = _normalize_role(payload.get("role", "user"))
+            payload["sub"] = _normalize_subject(str(payload.get("sub", "")))
+            payload["device_id"] = _normalize_device_id(payload.get("device_id"))
+            if payload["role"] == "user" and payload["device_id"] is None:
+                payload["device_id"] = payload["sub"]
             return payload
         except (JWTError, ValueError):
             continue

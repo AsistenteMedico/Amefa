@@ -24,12 +24,39 @@ compose() {
     docker compose -f "$COMPOSE_FILE" "$@"
 }
 
+redis_exec() {
+    local service="$1"
+    local port="$2"
+    shift 2
+    compose exec -T "$service" sh -lc '
+        port="$1"
+        shift
+        if [ -n "$REDIS_PASSWORD" ]; then
+            redis-cli -p "$port" -a "$REDIS_PASSWORD" "$@"
+        else
+            redis-cli -p "$port" "$@"
+        fi
+    ' sh "$port" "$@"
+}
+
+sentinel_exec() {
+    local service="$1"
+    shift
+    compose exec -T "$service" sh -lc '
+        if [ -n "$REDIS_SENTINEL_PASSWORD" ]; then
+            redis-cli -p 26379 -a "$REDIS_SENTINEL_PASSWORD" "$@"
+        else
+            redis-cli -p 26379 "$@"
+        fi
+    ' sh "$@"
+}
+
 wait_for_redis_ping() {
     local service="$1"
     local port="$2"
     local attempt
     for attempt in {1..30}; do
-        if compose exec -T "$service" redis-cli -p "$port" ping >/dev/null 2>&1; then
+        if redis_exec "$service" "$port" ping >/dev/null 2>&1; then
             echo "[redis-ha] $service responde a PING"
             return 0
         fi
@@ -42,7 +69,7 @@ wait_for_redis_ping() {
 wait_for_master_resolution() {
     local attempt
     for attempt in {1..30}; do
-        if compose exec -T redis-sentinel-1 redis-cli -p 26379 SENTINEL get-master-addr-by-name "$MASTER_NAME" | grep -q .; then
+        if sentinel_exec redis-sentinel-1 SENTINEL get-master-addr-by-name "$MASTER_NAME" | grep -q .; then
             echo "[redis-ha] Sentinel resolvio el master '$MASTER_NAME'"
             return 0
         fi
@@ -65,11 +92,11 @@ wait_for_master_resolution
 
 echo
 echo "[redis-ha] master actual segun Sentinel:"
-compose exec -T redis-sentinel-1 redis-cli -p 26379 SENTINEL get-master-addr-by-name "$MASTER_NAME"
+sentinel_exec redis-sentinel-1 SENTINEL get-master-addr-by-name "$MASTER_NAME"
 
 echo
 echo "[redis-ha] replicas vistas por Sentinel:"
-compose exec -T redis-sentinel-1 redis-cli -p 26379 SENTINEL replicas "$MASTER_NAME"
+sentinel_exec redis-sentinel-1 SENTINEL replicas "$MASTER_NAME"
 
 echo
 echo "[redis-ha] topologia lista. Puedes arrancar el backend con:"

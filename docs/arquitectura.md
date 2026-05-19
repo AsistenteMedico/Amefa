@@ -113,15 +113,18 @@ Device                Backend              JWT Handler
   ├─ POST /auth/token ──►│                      │
   │   {"subject":"..."}  │                      │
   │                      ├─ _current_secret() ─►│
-  │                      │◄─ HS256 sign ────────│
+  │                      │◄─ HS256 sign + claims│
   │◄── 200 access_token ─┤                      │
   │                      │                      │
   ├─ POST /audio ────────►│                      │
   │  Authorization: Bearer│                      │
   │                      ├─ decode_token() ─────►│
-  │                      │◄─ {sub, exp, jti} ────│
+  │                      │◄─ {sub, role, device_id, exp, jti} │
+  │                      ├─ RBAC device check ──►│
   │◄── 200 AudioResult ──┤                      │
 ```
+
+Los tokens con `role=user` quedan ligados al `device_id` del `subject` emitido por `/auth/token`; por tanto, `/audio`, `/image`, `/consult/audio`, `/consult/image` y la lectura de `/consult/{consult_id}` solo aceptan acceso al propio dispositivo. Los tokens `admin` mantienen acceso transversal para métricas y operaciones de soporte.
 
 ---
 

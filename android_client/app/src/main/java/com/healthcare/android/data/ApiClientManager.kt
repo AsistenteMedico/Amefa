@@ -2,7 +2,11 @@ package com.healthcare.android.data
 
 import android.content.pm.ApplicationInfo
 import android.content.Context
+import com.healthcare.android.BuildConfig
 import kotlinx.serialization.json.Json
+import okhttp3.CertificatePinner
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -57,6 +61,7 @@ class ApiClientManager(context: Context) : ApiServiceProvider {
     }
 
     private fun createApiService(baseUrl: String): ApiService {
+        val resolvedBaseUrl = baseUrl.toHttpUrl()
         val isDebuggable = (appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val loggingLevel = if (isDebuggable) {
             HttpLoggingInterceptor.Level.BASIC
@@ -64,7 +69,7 @@ class ApiClientManager(context: Context) : ApiServiceProvider {
             HttpLoggingInterceptor.Level.NONE
         }
 
-        val httpClient = OkHttpClient.Builder()
+        val httpClientBuilder = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
@@ -73,14 +78,67 @@ class ApiClientManager(context: Context) : ApiServiceProvider {
             .addInterceptor(HttpLoggingInterceptor().apply {
                 level = loggingLevel
             })
-            .build()
+
+        buildCertificatePinner(resolvedBaseUrl)?.let(httpClientBuilder::certificatePinner)
+
+        val httpClient = httpClientBuilder.build()
 
         val retrofit = Retrofit.Builder()
-            .baseUrl(baseUrl)
+            .baseUrl(resolvedBaseUrl)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .client(httpClient)
             .build()
 
         return retrofit.create(ApiService::class.java)
+    }
+
+    companion object {
+        internal fun buildCertificatePinner(
+            baseUrl: HttpUrl,
+            configuredHost: String = BuildConfig.PINNED_BACKEND_HOST,
+            configuredPins: List<String> = listOf(
+                BuildConfig.PINNED_BACKEND_SHA256_PRIMARY,
+                BuildConfig.PINNED_BACKEND_SHA256_BACKUP,
+            ),
+        ): CertificatePinner? {
+            if (!baseUrl.isHttps) {
+                return null
+            }
+
+            val normalizedConfiguredHost = configuredHost.trim().lowercase()
+            if (normalizedConfiguredHost.isBlank()) {
+                return null
+            }
+
+            val requestHost = baseUrl.host.lowercase()
+            if (requestHost != normalizedConfiguredHost || isLocalDevelopmentHost(requestHost)) {
+                return null
+            }
+
+            val normalizedPins = configuredPins
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+            if (normalizedPins.isEmpty()) {
+                return null
+            }
+
+            require(normalizedPins.all { it.startsWith("sha256/") }) {
+                "Pinned backend certificates must use sha256/ pins"
+            }
+
+            return CertificatePinner.Builder().apply {
+                normalizedPins.forEach { pin ->
+                    add(normalizedConfiguredHost, pin)
+                }
+            }.build()
+        }
+
+        internal fun isLocalDevelopmentHost(host: String): Boolean {
+            val normalizedHost = host.trim().lowercase()
+            return normalizedHost == "localhost" ||
+                normalizedHost == "127.0.0.1" ||
+                normalizedHost == "10.0.2.2" ||
+                normalizedHost.endsWith(".local")
+        }
     }
 }

@@ -1,3 +1,5 @@
+"""Input validation helpers for audio and image consult payloads."""
+
 import base64
 import io
 import os
@@ -8,6 +10,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 
 def _env_int(name: str, default: int, min_value: int = 1) -> int:
+    """Read an integer env var and clamp it to a minimum safe value."""
     try:
         value = int(os.getenv(name, str(default)))
     except (ValueError, TypeError):
@@ -16,27 +19,36 @@ def _env_int(name: str, default: int, min_value: int = 1) -> int:
 
 
 def max_audio_duration_seconds() -> int:
+    """Return the maximum accepted PCM audio duration in seconds."""
     return _env_int("AI_INPUT_MAX_AUDIO_SECONDS", 20)
 
 
 def max_audio_bytes() -> int:
+    """Return the maximum accepted raw audio size in bytes.
+
+    The default matches roughly 20 seconds of PCM16 mono at 16 kHz.
+    """
     # Default matches ~20s PCM16 mono at 16kHz (20*16000*2 = 640000).
     return _env_int("AI_INPUT_MAX_AUDIO_BYTES", 640_000)
 
 
 def max_image_bytes() -> int:
+    """Return the maximum accepted encoded image size in bytes."""
     return _env_int("AI_INPUT_MAX_IMAGE_BYTES", 5 * 1024 * 1024)
 
 
 def max_image_side_px() -> int:
+    """Return the maximum allowed width or height for input images."""
     return _env_int("AI_INPUT_MAX_IMAGE_SIDE_PX", 1600)
 
 
 def max_image_pixels() -> int:
+    """Return the maximum allowed pixel count for input images."""
     return _env_int("AI_INPUT_MAX_IMAGE_PIXELS", 2_000_000)
 
 
 def _validate_image_dimensions(width: int, height: int) -> None:
+    """Reject images that exceed configured side or pixel-count limits."""
     max_side = max_image_side_px()
     if width > max_side or height > max_side:
         raise HTTPException(
@@ -66,6 +78,7 @@ def _save_preprocessed_image(
     height: int,
     source_format: str | None,
 ) -> bytes:
+    """Resize and normalize an image according to OCR preprocessing settings."""
     max_side = max_image_side_px()
     max_pixels = max_image_pixels()
     use_grayscale = ocr_preprocess_grayscale_enabled()
@@ -112,18 +125,22 @@ def _save_preprocessed_image(
 
 
 def ocr_preprocess_grayscale_enabled() -> bool:
+    """Return whether OCR preprocessing should convert images to grayscale."""
     return os.getenv("AI_OCR_PREPROCESS_GRAYSCALE", "false").lower() == "true"
 
 
 def ocr_preprocess_autocontrast_enabled() -> bool:
+    """Return whether OCR preprocessing should apply autocontrast."""
     return os.getenv("AI_OCR_PREPROCESS_AUTOCONTRAST", "false").lower() == "true"
 
 
 def ocr_preprocess_threshold_enabled() -> bool:
+    """Return whether OCR preprocessing should apply binary thresholding."""
     return os.getenv("AI_OCR_PREPROCESS_THRESHOLD_ENABLED", "false").lower() == "true"
 
 
 def ocr_preprocess_threshold_value() -> int:
+    """Return the clamped threshold value used by OCR preprocessing."""
     try:
         value = int(os.getenv("AI_OCR_PREPROCESS_THRESHOLD_VALUE", "160"))
     except (ValueError, TypeError):
@@ -251,6 +268,7 @@ def validate_audio_duration_bytes(raw: bytes, sample_rate: int, channels: int, l
 
 
 def validate_audio_max_bytes(raw: bytes, label: str = "audio") -> None:
+    """Validate decoded audio size against the configured byte ceiling."""
     max_bytes = max_audio_bytes()
     if len(raw) > max_bytes:
         raise HTTPException(

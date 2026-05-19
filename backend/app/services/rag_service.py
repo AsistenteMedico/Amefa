@@ -3,6 +3,7 @@ import threading
 import logging
 import hashlib
 import json
+import time
 from pathlib import Path
 
 _log = logging.getLogger(__name__)
@@ -131,7 +132,6 @@ def retrieve_context(query_type: str, query_text: str, top_k: int = 3) -> dict[s
             citations = [hit["source"] for hit in rag_hits]
             return {"chunks": rag_hits, "citations": citations}
 
-    # Fallback lexical retrieval
     lowered_tokens = set(query_text.lower().split())
     scored: list[tuple[int, dict[str, str]]] = []
     for doc in docs:
@@ -186,40 +186,92 @@ def _ensure_rag_ready() -> bool:
             return True
 
         try:
-            import faiss
-            import numpy as np
-            from fastembed import TextEmbedding
-
             docs = _get_rag_docs()
-            model_name = os.getenv("AI_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
-            embedder = TextEmbedding(model_name=model_name)
             if _try_load_faiss_index(docs):
                 return True
 
-            corpus = [doc["text"] for doc in docs]
-            vectors = list(embedder.embed(corpus))
-            if not vectors:
+            build_lock_fd = _acquire_rag_build_lock()
+            if build_lock_fd is None:
+                if _wait_for_rag_index(docs):
+                    return True
+                _log.warning("RAG: timeout esperando a que otra replica publique el indice")
                 return False
 
-            matrix = np.vstack(vectors).astype("float32")
-            dim = matrix.shape[1]
-            index = faiss.IndexFlatIP(dim)
+            try:
+                if _try_load_faiss_index(docs):
+                    return True
 
-            # Normalize for cosine similarity via inner-product.
-            faiss.normalize_L2(matrix)
-            index.add(matrix)
+                import faiss
+                import numpy as np
+                from fastembed import TextEmbedding
 
-            _RAG_STATE["docs"] = docs
-            _save_faiss_index(index, dim, docs)
+                model_name = os.getenv("AI_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
+                embedder = TextEmbedding(model_name=model_name)
+                corpus = [doc["text"] for doc in docs]
+                vectors = list(embedder.embed(corpus))
+                if not vectors:
+                    return False
 
-            _RAG_STATE["index"] = index
-            _RAG_STATE["embedder"] = embedder
-            _RAG_STATE["dim"] = dim
-            _RAG_STATE["ready"] = True
-            return True
+                matrix = np.vstack(vectors).astype("float32")
+                dim = matrix.shape[1]
+                index = faiss.IndexFlatIP(dim)
+                faiss.normalize_L2(matrix)
+                index.add(matrix)
+
+                _RAG_STATE["docs"] = docs
+                _save_faiss_index(index, dim, docs)
+                _RAG_STATE["index"] = index
+                _RAG_STATE["embedder"] = embedder
+                _RAG_STATE["dim"] = dim
+                _RAG_STATE["ready"] = True
+                return True
+            finally:
+                _release_rag_build_lock(build_lock_fd)
         except Exception as exc:
             _log.warning("RAG initialization failed: %s", exc, exc_info=True)
             return False
+
+
+def _wait_for_rag_index(
+    docs: tuple,
+    *,
+    timeout_seconds: float = 10.0,
+    poll_interval_seconds: float = 0.2,
+) -> bool:
+    deadline = time.monotonic() + max(0.0, timeout_seconds)
+    while time.monotonic() <= deadline:
+        if _try_load_faiss_index(docs):
+            return True
+        time.sleep(max(0.0, poll_interval_seconds))
+    return False
+
+
+def _rag_build_lock_path() -> Path:
+    idx_path, _ = _rag_index_paths()
+    return idx_path.with_suffix(".build.lock")
+
+
+def _acquire_rag_build_lock() -> int | None:
+    lock_path = _rag_build_lock_path()
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        lock_fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return None
+
+    with os.fdopen(lock_fd, "w", encoding="utf-8", closefd=False) as lock_file:
+        lock_file.write(str(os.getpid()))
+    return lock_fd
+
+
+def _release_rag_build_lock(lock_fd: int | None) -> None:
+    if lock_fd is None:
+        return
+
+    try:
+        os.close(lock_fd)
+    finally:
+        _rag_build_lock_path().unlink(missing_ok=True)
 
 
 def _get_rag_runtime_snapshot() -> tuple[list[dict[str, str]], object | None, object | None]:

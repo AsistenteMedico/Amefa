@@ -3,6 +3,7 @@ param(
     [string]$Mode = "full",
     [string]$BackendUrl = "https://localhost",
     [string]$OutputDir = "releases/validation",
+    [switch]$RequireRedisAuth,
     [switch]$SkipBackend,
     [switch]$SkipAndroid,
     [switch]$SkipSmoke,
@@ -94,6 +95,77 @@ function Ensure-Dir {
     if (-not (Test-Path $Path)) {
         New-Item -ItemType Directory -Path $Path -Force | Out-Null
     }
+}
+
+function Test-IsLocalBackendUrl {
+    param([string]$Url)
+
+    try {
+        $uri = [Uri]$Url
+    }
+    catch {
+        return $false
+    }
+
+    return $uri.Host -in @("localhost", "127.0.0.1", "::1")
+}
+
+function Get-ConfiguredValue {
+    param(
+        [string]$Name,
+        [string]$EnvFilePath = ".env"
+    )
+
+    $fromProcess = [Environment]::GetEnvironmentVariable($Name)
+    if (-not [string]::IsNullOrWhiteSpace($fromProcess)) {
+        return $fromProcess.Trim()
+    }
+
+    if (-not (Test-Path $EnvFilePath)) {
+        return ""
+    }
+
+    foreach ($line in Get-Content $EnvFilePath) {
+        $trimmed = $line.Trim()
+        if (-not $trimmed -or $trimmed.StartsWith("#")) {
+            continue
+        }
+
+        $parts = $trimmed -split "=", 2
+        if ($parts.Count -ne 2) {
+            continue
+        }
+
+        if ($parts[0].Trim() -ne $Name) {
+            continue
+        }
+
+        $value = $parts[1].Trim()
+        if (
+            ($value.StartsWith('"') -and $value.EndsWith('"')) -or
+            ($value.StartsWith("'") -and $value.EndsWith("'"))
+        ) {
+            $value = $value.Substring(1, $value.Length - 2)
+        }
+        return $value.Trim()
+    }
+
+    return ""
+}
+
+function Test-ConfiguredSecret {
+    param([string]$Value)
+
+    if ([string]::IsNullOrWhiteSpace($Value)) {
+        return $false
+    }
+
+    $normalized = $Value.Trim()
+    if ($normalized -match '^(CHANGE_ME|example|admin@example\.com|localhost|none|null)$') {
+        return $false
+    }
+
+    return $true
 }
 
 function Write-ManualGateTemplate {
@@ -225,6 +297,24 @@ Invoke-Step -Name "Sync con origin/main" -Action {
     if ($behind -ne 0 -or $ahead -ne 0) {
         throw "Diferencia detectada (behind=$behind, ahead=$ahead)"
     }
+}
+
+$redisAuthRequiredForTarget = $RequireRedisAuth.IsPresent -or -not (Test-IsLocalBackendUrl -Url $BackendUrl)
+if ($redisAuthRequiredForTarget) {
+    Invoke-Step -Name "Redis auth configurado" -Action {
+        $redisPassword = Get-ConfiguredValue -Name "REDIS_PASSWORD"
+        $redisSentinelPassword = Get-ConfiguredValue -Name "REDIS_SENTINEL_PASSWORD"
+
+        if (-not (Test-ConfiguredSecret -Value $redisPassword)) {
+            throw "REDIS_PASSWORD no configurado para target no local"
+        }
+        if (-not (Test-ConfiguredSecret -Value $redisSentinelPassword)) {
+            throw "REDIS_SENTINEL_PASSWORD no configurado para target no local"
+        }
+    }
+}
+else {
+    Add-Result -Name "Redis auth configurado" -Status "WARN" -Details "Omitido: BackendUrl local y no se forzo -RequireRedisAuth" -Mandatory:$false
 }
 
 if (-not $SkipBackend) {

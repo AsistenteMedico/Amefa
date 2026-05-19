@@ -14,6 +14,7 @@ from backend.app.main import app  # noqa: E402
 from backend.app.runtime.container import AppContainer, get_app_container  # noqa: E402
 from backend.app.services.llm_service import LlmRuntimeProtocol  # noqa: E402
 from backend.app.utils.storage import InMemoryJsonStorage, StorageBackend  # noqa: E402
+from backend.security.jwt_handler import create_access_token  # noqa: E402
 
 
 class FakeLlmRuntime(LlmRuntimeProtocol):
@@ -61,11 +62,18 @@ def client() -> TestClient:
 
 
 @pytest.fixture(scope="session")
-def auth_headers(client: TestClient) -> dict[str, str]:
-    response = client.post("/auth/token", json={"subject": "device-test"})
-    assert response.status_code == 200, response.text
-    token = response.json()["access_token"]
+def auth_headers() -> dict[str, str]:
+    token = create_access_token("test-suite-admin", role="admin")
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def make_auth_headers() -> Callable[[str], dict[str, str]]:
+    def _build(subject: str, *, role: str | None = None) -> dict[str, str]:
+        token = create_access_token(subject, role=role)
+        return {"Authorization": f"Bearer {token}"}
+
+    return _build
 
 
 @pytest.fixture

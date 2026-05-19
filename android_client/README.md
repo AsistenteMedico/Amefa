@@ -201,6 +201,34 @@ Si necesitas preconfigurar dispositivos para despliegue masivo, usa valores por 
 
 Para usuarios finales, evita editar código: la app ya permite cambiar host, puerto y HTTPS desde UI.
 
+### Certificate Pinning para builds gestionadas
+
+La app ahora puede activar certificate pinning en el cliente OkHttp para un host HTTPS concreto durante el empaquetado. El pinning solo se aplica cuando:
+
+- la URL final usa `HTTPS`
+- el host configurado en Settings coincide exactamente con `AMEFA_PINNED_BACKEND_HOST`
+- existen uno o dos pins `sha256/...` configurados en build-time
+
+No se aplica a `localhost`, `127.0.0.1`, `10.0.2.2` ni dominios `.local`, para no bloquear desarrollo local o pruebas en emulador.
+
+**Variables soportadas al compilar:**
+
+- `AMEFA_PINNED_BACKEND_HOST`
+- `AMEFA_PINNED_BACKEND_SHA256_PRIMARY`
+- `AMEFA_PINNED_BACKEND_SHA256_BACKUP`
+
+**Ejemplo en Windows:**
+
+```powershell
+$env:AMEFA_PINNED_BACKEND_HOST = "api.midominio.com"
+$env:AMEFA_PINNED_BACKEND_SHA256_PRIMARY = "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+$env:AMEFA_PINNED_BACKEND_SHA256_BACKUP = "sha256/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="
+.
+\gradlew.bat assembleRelease
+```
+
+Usa al menos dos pins cuando prepares distribución pública, para permitir rotación controlada del certificado.
+
 ---
 
 ## Validación de Servidor

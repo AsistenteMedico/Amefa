@@ -32,12 +32,21 @@ REDIS_SOCKET_CONNECT_TIMEOUT_SECONDS=5
 REDIS_SOCKET_TIMEOUT_SECONDS=5
 ```
 
+Para despliegue publico, `REDIS_PASSWORD` y `REDIS_SENTINEL_PASSWORD` deben tratarse como obligatorios. Si se dejan vacios, la topologia sigue siendo valida para desarrollo local o redes privadas, pero no debe exponerse fuera del host.
+
 ## Despliegue rapido
 
 1. Levanta la topologia Redis HA:
 
 ```bash
 bash scripts/redis_cluster_setup.sh
+```
+
+Si quieres autenticar Redis/Sentinel en `docker-compose.prod.yml`, exporta los secretos antes de levantar el stack:
+
+```bash
+export REDIS_PASSWORD='cambia-esto'
+export REDIS_SENTINEL_PASSWORD='cambia-esto-tambien'
 ```
 
 2. Arranca el backend y el frontal de produccion:
@@ -58,14 +67,14 @@ Consultar el primario actual:
 
 ```bash
 docker compose -f docker-compose.prod.yml exec redis-sentinel-1 \
-  redis-cli -p 26379 SENTINEL get-master-addr-by-name ameba-redis
+  sh -lc 'if [ -n "$REDIS_SENTINEL_PASSWORD" ]; then redis-cli -p 26379 -a "$REDIS_SENTINEL_PASSWORD" SENTINEL get-master-addr-by-name "${REDIS_SENTINEL_MASTER_NAME:-ameba-redis}"; else redis-cli -p 26379 SENTINEL get-master-addr-by-name "${REDIS_SENTINEL_MASTER_NAME:-ameba-redis}"; fi'
 ```
 
 Listar replicas conocidas:
 
 ```bash
 docker compose -f docker-compose.prod.yml exec redis-sentinel-1 \
-  redis-cli -p 26379 SENTINEL replicas ameba-redis
+  sh -lc 'if [ -n "$REDIS_SENTINEL_PASSWORD" ]; then redis-cli -p 26379 -a "$REDIS_SENTINEL_PASSWORD" SENTINEL replicas "${REDIS_SENTINEL_MASTER_NAME:-ameba-redis}"; else redis-cli -p 26379 SENTINEL replicas "${REDIS_SENTINEL_MASTER_NAME:-ameba-redis}"; fi'
 ```
 
 ## Prueba manual de failover
@@ -91,3 +100,4 @@ docker compose -f docker-compose.prod.yml up -d redis-master
 - La alta disponibilidad de Sentinel queda aplicada al `RedisStorageBackend`.
 - Cualquier consumidor Redis que siga usando solo `REDIS_URL` directo, como caches opt-in no migradas, no obtiene failover automatico hasta adoptar Sentinel tambien.
 - Esta topologia es adecuada para Docker Compose y entornos pequeños/medios; para sharding real habria que pasar a Redis Cluster o a un servicio gestionado.
+- La autenticacion opcional en Compose usa password compartida por topologia para mantener el bootstrap simple. Si necesitas ACLs avanzadas o rotacion delegada, usa un servicio Redis gestionado o una capa de secretos externa.

@@ -1,7 +1,8 @@
-import os
+import logging
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, status
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -25,9 +26,13 @@ from backend.app.services.llm_service import (
     set_llm_settings_provider,
 )
 from backend.app.services.tts_service import close_tts_client, preload_tts_client
+from backend.security.access_control import require_role
 from backend.security.cors import get_allowed_origins
-from backend.security.jwt_handler import create_access_token, decode_token, role_for_subject, token_ttl_seconds
+from backend.security.jwt_handler import create_access_token, role_for_subject, token_ttl_seconds
 from backend.security.rate_limit import build_limiter
+
+
+_error_log = logging.getLogger("backend.error")
 
 
 @asynccontextmanager
@@ -75,36 +80,32 @@ app.add_middleware(PrometheusMiddleware)
 async def rate_limit_handler(_: Request, exc: RateLimitExceeded) -> JSONResponse:
     return JSONResponse(status_code=429, content={"detail": str(exc.detail)})
 
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    request_id = request.headers.get("X-Request-ID", str(uuid4()))
+    _error_log.error(
+        "Unhandled exception",
+        extra={
+            "request_id": request_id,
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": 500,
+        },
+        exc_info=(type(exc), exc, exc.__traceback__),
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error"},
+        headers={"X-Request-ID": request_id},
+    )
+
 @app.post("/auth/token", response_model=TokenResponse)
 @limiter.limit("20/minute")
 def issue_token(request: Request, body: TokenRequest) -> TokenResponse:
     role = role_for_subject(body.subject)
     token = create_access_token(body.subject, role=role)
     return TokenResponse(access_token=token, expires_in=token_ttl_seconds(), role=role)
-
-
-def require_jwt(authorization: str = Header(default="")) -> dict:
-    if not authorization.startswith("Bearer "):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing bearer token",
-        )
-    return decode_token(authorization.split(" ", maxsplit=1)[1])
-
-
-def require_role(*allowed_roles: str):
-    normalized_allowed = frozenset(role.strip().lower() for role in allowed_roles if role.strip())
-
-    def _require(token: dict = Depends(require_jwt)) -> dict:
-        role = str(token.get("role", "user")).strip().lower()
-        if role not in normalized_allowed:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Insufficient permissions",
-            )
-        return token
-
-    return _require
 
 
 @app.get("/metrics/internal")
@@ -118,9 +119,9 @@ def metrics(request: Request, _: dict = Depends(require_role("admin"))) -> JSONR
 
 
 secured_router = APIRouter()
-secured_router.include_router(audio.router, dependencies=[Depends(require_jwt)])
-secured_router.include_router(image.router, dependencies=[Depends(require_jwt)])
-secured_router.include_router(consult.router, dependencies=[Depends(require_jwt)])
+secured_router.include_router(audio.router)
+secured_router.include_router(image.router)
+secured_router.include_router(consult.router)
 
 for route in health.router.routes:
     if getattr(route, "path", None) == "/health":

@@ -4,6 +4,12 @@ plugins {
     alias(libs.plugins.kotlinx.serialization)
 }
 
+fun buildConfigString(name: String): String {
+    val rawValue = (project.findProperty(name) as String?) ?: System.getenv(name) ?: ""
+    val escaped = rawValue.replace("\\", "\\\\").replace("\"", "\\\"")
+    return "\"$escaped\""
+}
+
 android {
     namespace = "com.healthcare.android"
     compileSdk = 34
@@ -19,6 +25,9 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+        buildConfigField("String", "PINNED_BACKEND_HOST", buildConfigString("AMEFA_PINNED_BACKEND_HOST"))
+        buildConfigField("String", "PINNED_BACKEND_SHA256_PRIMARY", buildConfigString("AMEFA_PINNED_BACKEND_SHA256_PRIMARY"))
+        buildConfigField("String", "PINNED_BACKEND_SHA256_BACKUP", buildConfigString("AMEFA_PINNED_BACKEND_SHA256_BACKUP"))
     }
 
     buildTypes {
@@ -44,6 +53,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 

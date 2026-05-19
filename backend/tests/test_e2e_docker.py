@@ -75,9 +75,10 @@ def test_public_health_and_auth() -> None:
 
 def test_public_audio_consult_and_lookup() -> None:
     with _client(PUBLIC_BASE_URL) as client:
-        token, _ = _issue_token(client, "e2e-user")
+        payload = _audio_payload()
+        token, _ = _issue_token(client, str(payload["device_id"]))
 
-        created = client.post("/consult/audio", json=_audio_payload(), headers=_auth_headers(token))
+        created = client.post("/consult/audio", json=payload, headers=_auth_headers(token))
         assert created.status_code == 200, created.text
         body = created.json()
         assert body["status"] == "completed"
