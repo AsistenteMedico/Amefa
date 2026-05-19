@@ -1,14 +1,16 @@
 #!/bin/bash
 # Pre-Production Validation Script
-# Valida que la release 04dac0e está lista para producción
+# Valida que la revision actual publicada en origin/main esta lista para producción
 
 set -e
 
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 LOG_FILE="pre_prod_validation_${TIMESTAMP}.log"
+CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+CURRENT_COMMIT=$(git rev-parse --short HEAD)
 
 echo "========================================" | tee -a $LOG_FILE
-echo "PRE-PRODUCTION VALIDATION: Release 04dac0e" | tee -a $LOG_FILE
+echo "PRE-PRODUCTION VALIDATION: Release ${CURRENT_COMMIT}" | tee -a $LOG_FILE
 echo "Date: $(date)" | tee -a $LOG_FILE
 echo "========================================" | tee -a $LOG_FILE
 echo "" | tee -a $LOG_FILE
@@ -38,20 +40,16 @@ log_info() {
 
 # === CHECK 1: Git Status ===
 log_info "Checking git status..."
-CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
 if [ "$CURRENT_BRANCH" == "main" ]; then
     log_pass "Branch is main"
 else
     log_fail "Branch is $CURRENT_BRANCH (expected main)"
 fi
 
-CURRENT_COMMIT=$(git rev-parse --short HEAD)
-if [ "$CURRENT_COMMIT" == "fd0fcde" ]; then
-    log_pass "HEAD commit is fd0fcde (validation script added)"
-elif [ "$CURRENT_COMMIT" == "04dac0e" ]; then
-    log_pass "HEAD commit is 04dac0e (performance optimization)"
+if git fetch origin >/dev/null 2>&1 && git merge-base --is-ancestor HEAD origin/main; then
+    log_pass "HEAD commit $CURRENT_COMMIT is published in origin/main"
 else
-    log_fail "HEAD commit is $CURRENT_COMMIT (expected fd0fcde or 04dac0e)"
+    log_fail "HEAD commit $CURRENT_COMMIT is not published in origin/main"
 fi
 
 # === CHECK 2: Critical Files Exist ===

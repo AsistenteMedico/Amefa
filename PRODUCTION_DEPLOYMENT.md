@@ -1,11 +1,11 @@
-# Production Deployment: Release 04dac0e (May 14, 2026)
+# Production Deployment: Release 73c80ff (May 19, 2026)
 
 Si eres principiante, empieza por [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUCCION_PRINCIPIANTES.md) y vuelve aqui solo si necesitas los comandos exactos.
 
 ## Resumen de Cambios
-- **Commit:** 04dac0e - perf: optimize backend/android services and align breaker/docs profiles
-- **Archivos modificados:** 28 (635 insertados, 309 eliminados)
-- **Componentes:** Backend (LLM/TTS/OCR/RAG/Storage), Android (API/Compressor/ViewModel), Config/Docs
+- **Commit:** 73c80ff - feat: add Redis HA and configurable LLM providers
+- **Archivos modificados:** 12 (1149 insertados, 99 eliminados)
+- **Componentes:** Backend (Redis HA/Sentinel, storage reconnect, LLM providers), Config/Docs, Validation
 
 ---
 
@@ -15,11 +15,11 @@ Si eres principiante, empieza por [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUC
 
 **Status: INICIADO**
 
-- [x] Cambios mergeados a main (commit fd0fcde).
-- [x] 121 backend tests pasados.
-- [x] Android tests + APK build exitosos.
-- [x] 16+ validaciones de arquitectura/config/docs pasadas.
-- [ ] **SIGUIENTE:** Preparar Dockerfile y archivos de staging.
+- [x] Cambios mergeados a main (commit 73c80ff).
+- [x] Tests focales backend pasados (`test_config_provider`, `test_llm_service`, `test_redis_backend`).
+- [x] `docker compose -f docker-compose.prod.yml config` valido.
+- [x] Failover Redis HA validado en vivo con trafico real del backend.
+- [ ] **SIGUIENTE:** Ejecutar `release_readiness` sobre el stack publicado y completar el gate manual.
 
 ---
 
@@ -36,49 +36,53 @@ Si eres principiante, empieza por [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUC
    ```bash
    cd /path/to/production/ameba
    git fetch origin
-   git checkout main  # HEAD debe ser fd0fcde
-   git log -1 --oneline  # Confirmar: fd0fcde ci: add PR review validation script
+   git checkout main
+   git pull --ff-only origin main
+   git log -1 --oneline  # Confirmar: 73c80ff feat: add Redis HA and configurable LLM providers
    ```
 
 2. **Build Docker image para staging:**
    ```bash
-   docker build -f backend/Dockerfile -t ameba-backend:staging-04dac0e .
+   docker build -f backend/Dockerfile -t ameba-backend:staging-73c80ff .
    # Alternativa (si tienes multi-stage Dockerfile):
-   docker build --target=runtime -f backend/Dockerfile -t ameba-backend:staging-04dac0e .
+   docker build --target=runtime -f backend/Dockerfile -t ameba-backend:staging-73c80ff .
    ```
 
 3. **Verificar imagen:**
    ```bash
-   docker images | grep ameba-backend:staging-04dac0e
-   # Salida esperada: ameba-backend  staging-04dac0e  <image-id>  <created-time>
+   docker image inspect ameba-backend:staging-73c80ff --format '{{.Id}}'
+   # Salida esperada: sha256:<image-id>
    ```
 
 4. **Actualizar docker-compose.prod.yml para staging:**
    ```yaml
    # Reemplazar en services.backend.image:
-   image: ameba-backend:staging-04dac0e
+   image: ameba-backend:staging-73c80ff
    
    # Verificar que variables de STAGING están en .env.staging:
-   AI_LLM_TIMEOUT_SECONDS=22
-   AI_LLM_RETRY_ATTEMPTS=2
-   AI_LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD=4
-   AI_LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS=25
-   AI_CIRCUIT_BREAKER_STATE_CACHE_SECONDS=0.20
+   AI_LLM_PROVIDER=ollama
+   AI_LLM_BASE_URL=http://ollama:11434
+   REDIS_SENTINEL_MASTER_NAME=ameba-redis
+   REDIS_SENTINEL_NODES=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379
+   REDIS_SENTINEL_DB=0
    ```
 
 5. **Deploy en staging:**
    ```bash
-   docker-compose -f docker-compose.prod.yml --env-file .env.staging up -d backend
+   docker compose -f docker-compose.prod.yml --env-file .env.staging up -d \
+     redis-master redis-replica-1 redis-replica-2 \
+     redis-sentinel-1 redis-sentinel-2 redis-sentinel-3 \
+     otel-collector backend nginx
    
    # Esperar healthy:
    sleep 10
-   curl http://localhost:8000/health
+   curl -k https://localhost/health
    # Respuesta esperada: {"status": "ok"}
    ```
 
 6. **Verificar logs:**
    ```bash
-   docker logs <backend-container-id> --tail 50
+   docker compose -f docker-compose.prod.yml logs backend --tail 50
    # Debe verse: "Uvicorn running on ...", sin errores
    ```
 
@@ -224,10 +228,11 @@ docker logs <backend-id> | grep "elapsed" | tail -20
 
 **Checklist final (marcar cuando completado):**
 
-- [ ] Docker image compilado sin errores: `ameba-backend:staging-04dac0e`
+- [ ] Docker image compilado sin errores: `ameba-backend:staging-73c80ff`
 - [ ] Backend deploy en staging exitoso, health check OK.
 - [ ] Audio consult smoke test: respuesta OK, sin breaker open.
 - [ ] Image consult smoke test: respuesta OK, imagen comprimida.
+- [ ] Redis Sentinel resuelve master y el backend sigue escribiendo tras failover.
 - [ ] Android APK release compilado sin errores.
 - [ ] Android manual test: audio, imagen, sin crashes.
 - [ ] Métricas: circuit breaker bajo/nulo, latencias normales.
@@ -251,13 +256,13 @@ Si algo falla en producción (error rate > 5%, crashes > 2%, breaker abre > 10/m
 ```bash
 # 1. Revertir commit en main:
 cd /path/to/production/ameba
-git revert 04dac0e --no-edit
+git revert 73c80ff --no-edit
 git push origin main
-# New HEAD será bba12ab (anterior a 04dac0e)
+# New HEAD será un commit de revert sobre la última versión estable publicada
 
 # 2. Redeploy backend desde versión anterior:
-docker pull ameba-backend:prod-bba12ab  # o última versión estable
-docker-compose -f docker-compose.prod.yml up -d backend --pull always
+docker pull ameba-backend:prod-ultima-estable  # o última versión estable conocida
+docker compose -f docker-compose.prod.yml up -d backend nginx --pull always
 
 # 3. Redeploy Android:
 # - Si Google Play: rollback staged rollout.
