@@ -1,5 +1,5 @@
-# Start backend with Docker Compose
-# This script automatically creates .venv and .env if they don't exist
+# Start backend with Docker Compose.
+# This script automatically creates .venv and .env if they don't exist.
 # Usage: PowerShell -ExecutionPolicy Bypass -File scripts\start_backend.ps1 [up|down|logs|restart]
 
 param(
@@ -11,12 +11,12 @@ $BashPath = "C:\Program Files\Git\bin\bash.exe"
 $ScriptPath = "scripts/run_backend.sh"
 
 Write-Host ""
-Write-Host "╔════════════════════════════════════════════════════════════════╗" -ForegroundColor Cyan
-Write-Host "║         Healthcare Backend - Automatic Setup                   ║" -ForegroundColor Cyan
-Write-Host "╚════════════════════════════════════════════════════════════════╝" -ForegroundColor Cyan
+Write-Host "================================================================" -ForegroundColor Cyan
+Write-Host "  Healthcare Backend - Automatic Setup" -ForegroundColor Cyan
+Write-Host "================================================================" -ForegroundColor Cyan
 Write-Host ""
 
-# ── Step 1: Create .env if it doesn't exist ─────────────────────────────────────
+# -- Step 1: Create .env if it doesn't exist ----------------------------------
 if (-not (Test-Path ".env")) {
     Write-Host "Step 1/3: Creating .env from .env.example..." -ForegroundColor Yellow
     if (-not (Test-Path ".env.example")) {
@@ -24,12 +24,12 @@ if (-not (Test-Path ".env")) {
         exit 1
     }
     Copy-Item ".env.example" ".env"
-    Write-Host "✓ .env created" -ForegroundColor Green
+    Write-Host "[OK] .env created" -ForegroundColor Green
 } else {
     Write-Host "Step 1/3: .env already exists" -ForegroundColor Green
 }
 
-# ── Step 2: Create .venv if it doesn't exist ────────────────────────────────────
+# -- Step 2: Create .venv if it doesn't exist ---------------------------------
 if (-not (Test-Path ".venv")) {
     Write-Host "Step 2/3: Creating Python virtual environment..." -ForegroundColor Yellow
     
@@ -46,20 +46,20 @@ if (-not (Test-Path ".venv")) {
     
     # Create venv
     python -m venv .venv
-    Write-Host "✓ Virtual environment created at .venv/" -ForegroundColor Green
+    Write-Host "[OK] Virtual environment created at .venv/" -ForegroundColor Green
     
     # Activate and upgrade pip
     Write-Host "  Upgrading pip..." -ForegroundColor Cyan
     & .\.venv\Scripts\Activate.ps1
     python -m pip install --upgrade pip setuptools wheel --quiet
-    Write-Host "✓ Pip upgraded" -ForegroundColor Green
+    Write-Host "[OK] Pip upgraded" -ForegroundColor Green
 } else {
     Write-Host "Step 2/3: .venv already exists" -ForegroundColor Green
     Write-Host "  Activating virtual environment..." -ForegroundColor Cyan
     & .\.venv\Scripts\Activate.ps1
 }
 
-# ── Step 3: Start backend ──────────────────────────────────────────────────────
+# -- Step 3: Start backend ----------------------------------------------------
 Write-Host "Step 3/3: Starting backend with command: $Command" -ForegroundColor Yellow
 
 # Verify bash exists
