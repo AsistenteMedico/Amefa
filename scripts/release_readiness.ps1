@@ -68,6 +68,14 @@ function Invoke-Step {
     }
 }
 
+function Assert-LastExitCode {
+    param([string]$Context)
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Context (ExitCode=$LASTEXITCODE)"
+    }
+}
+
 function Get-PythonCmd {
     if (Test-Path ".venv\Scripts\python.exe") {
         return ".venv\Scripts\python.exe"
@@ -223,15 +231,15 @@ if (-not $SkipBackend) {
     if ($Mode -eq "full") {
         Invoke-Step -Name "Backend tests completos" -Action {
             & $pythonCmd -m pytest backend/tests -q
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Assert-LastExitCode -Context "Backend tests completos"
         }
     }
     else {
         Invoke-Step -Name "Backend tests rapidos" -Action {
             & $pythonCmd -m pytest backend/tests/test_api_contract.py -q
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Assert-LastExitCode -Context "Backend tests rapidos: test_api_contract"
             & $pythonCmd -m pytest backend/tests/test_health.py -q
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Assert-LastExitCode -Context "Backend tests rapidos: test_health"
         }
     }
 }
@@ -244,7 +252,7 @@ if (-not $SkipAndroid) {
         Push-Location android_client
         try {
             .\gradlew.bat testDebugUnitTest assembleDebug
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Assert-LastExitCode -Context "Android unit tests + assembleDebug"
         }
         finally {
             Pop-Location
@@ -258,14 +266,14 @@ else {
 if (-not $SkipSmoke) {
     Invoke-Step -Name "Smoke health endpoint" -Action {
         & $pythonCmd -c "import json,ssl,urllib.request;url='$BackendUrl'.rstrip('/')+'/health';ctx=ssl.create_default_context();ctx.check_hostname=False;ctx.verify_mode=ssl.CERT_NONE;resp=urllib.request.urlopen(url,context=ctx,timeout=10);data=json.loads(resp.read());assert data.get('status')=='ok',data;print(data)"
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Assert-LastExitCode -Context "Smoke health endpoint"
     }
 
     Invoke-Step -Name "Smoke flujo auth/audio/image" -Action {
         $env:BACKEND_URL = $BackendUrl
         $env:VERIFY_SSL = "false"
         & $pythonCmd scripts/simulate_device.py
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Assert-LastExitCode -Context "Smoke flujo auth/audio/image"
     }
 }
 else {
@@ -275,7 +283,7 @@ else {
 if ($CheckObservability) {
     Invoke-Step -Name "Observability health-check" -Action {
         & powershell -ExecutionPolicy Bypass -File .\check_observability.ps1
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Assert-LastExitCode -Context "Observability health-check"
     }
 }
 else {
