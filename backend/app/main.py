@@ -107,6 +107,11 @@ def require_role(*allowed_roles: str):
     return _require
 
 
+@app.get("/metrics/internal")
+def internal_metrics(_: Request) -> JSONResponse:
+    return metrics_response()
+
+
 @app.get("/metrics")
 def metrics(request: Request, _: dict = Depends(require_role("admin"))) -> JSONResponse:
     return metrics_response()
@@ -121,6 +126,8 @@ for route in health.router.routes:
     if getattr(route, "path", None) == "/health":
         limiter.exempt(route.endpoint)
         break
+
+limiter.exempt(internal_metrics)
 
 app.include_router(health.router)
 app.include_router(secured_router)

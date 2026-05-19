@@ -141,12 +141,20 @@ else
     next_step root_failed
 fi
 
-METRICS_BODY="$(curl -sk https://localhost/metrics || true)"
-if echo "$METRICS_BODY" | grep -q '^# HELP'; then
-    pass "/metrics OK"
+METRICS_STATUS="$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/metrics || true)"
+if [[ "$METRICS_STATUS" == "401" ]]; then
+    pass "/metrics protegido externamente"
 else
-    fail "/metrics no responde en formato Prometheus"
+    fail "/metrics deberia requerir autenticacion (status=$METRICS_STATUS)"
     next_step metrics_failed
+fi
+
+INTERNAL_METRICS_STATUS="$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/metrics/internal || true)"
+if [[ "$INTERNAL_METRICS_STATUS" == "404" ]]; then
+    pass "/metrics/internal bloqueado externamente"
+else
+    fail "/metrics/internal no deberia exponerse externamente (status=$INTERNAL_METRICS_STATUS)"
+    next_step metrics_internal_failed
 fi
 
 echo ""
