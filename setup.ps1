@@ -5,6 +5,8 @@
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
+. (Join-Path $PSScriptRoot "scripts\bootstrap_env.ps1")
+
 Write-Host ""
 Write-Host "================================================================" -ForegroundColor Cyan
 Write-Host "  AMEFA Complete Setup - Automatic Dependency Installer" -ForegroundColor Cyan
@@ -170,6 +172,8 @@ if (-not (Test-Path ".env")) {
     Write-Host "[OK] .env already exists" -ForegroundColor Green
     $skippedCount++
 }
+
+Initialize-JwtSecrets -EnvPath ".env"
 
 # -- 5. Create .venv ----------------------------------------------------------
 Write-Host ""

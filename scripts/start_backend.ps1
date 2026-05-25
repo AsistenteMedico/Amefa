@@ -10,6 +10,8 @@ $ErrorActionPreference = "Stop"
 $BashPath = "C:\Program Files\Git\bin\bash.exe"
 $ScriptPath = "scripts/run_backend.sh"
 
+. (Join-Path $PSScriptRoot "bootstrap_env.ps1")
+
 Write-Host ""
 Write-Host "================================================================" -ForegroundColor Cyan
 Write-Host "  Healthcare Backend - Automatic Setup" -ForegroundColor Cyan
@@ -28,6 +30,8 @@ if (-not (Test-Path ".env")) {
 } else {
     Write-Host "Step 1/3: .env already exists" -ForegroundColor Green
 }
+
+Initialize-JwtSecrets -EnvPath ".env"
 
 # -- Step 2: Create .venv if it doesn't exist ---------------------------------
 if (-not (Test-Path ".venv")) {

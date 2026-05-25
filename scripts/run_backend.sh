@@ -11,6 +11,8 @@ COMPOSE_FILE="$PROJECT_ROOT/docker-compose.prod.yml"
 ENV_FILE="$PROJECT_ROOT/.env"
 CMD="${1:-up}"
 
+source "$SCRIPT_DIR/bootstrap_env.sh"
+
 if [[ ! -f "$ENV_FILE" ]]; then
     echo "[ERROR] .env file not found at $PROJECT_ROOT/.env"
     echo "        Copy .env.example and fill in real secrets:"
@@ -20,6 +22,8 @@ fi
 
 case "$CMD" in
     up)
+        ensure_jwt_secrets "$ENV_FILE"
+
         # Read LLM config from .env
         LLM_ENABLED=$(grep -E "^AI_LLM_ENABLED=" "$ENV_FILE" | cut -d= -f2 | tr -d '[:space:]' || echo "false")
         LLM_MODEL=$(grep -E "^AI_LLM_MODEL=" "$ENV_FILE" | cut -d= -f2 | tr -d '[:space:]' || echo "llama3.1:8b-instruct")
@@ -84,6 +88,7 @@ case "$CMD" in
         ;;
     restart)
         echo "[run_backend] Restarting stack..."
+        ensure_jwt_secrets "$ENV_FILE"
         docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" restart
         ;;
     *)

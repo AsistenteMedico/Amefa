@@ -5,6 +5,9 @@
 
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/scripts/bootstrap_env.sh"
+
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -148,6 +151,8 @@ else
     echo -e "${GREEN}✓ .env already exists${NC}"
     ((SKIPPED_COUNT++))
 fi
+
+ensure_jwt_secrets ".env"
 
 # ── 5. Create .venv ──────────────────────────────────────────────────────
 echo ""
