@@ -1,9 +1,15 @@
 import os
+import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 # Must be set before app import so JWT handler finds the secret.
 os.environ.setdefault("JWT_SECRET", "TEST_SECRET")
