@@ -209,3 +209,38 @@ Salida esperada:
 Frecuencia sugerida:
 
 - T+0 min, T+15 min, T+30 min, T+1 h, T+2 h, T+4 h, T+8 h, T+12 h y T+24 h.
+
+## 14. Smoke test reutilizable de backend vivo
+
+Para una validacion funcional rapida contra un despliegue ya levantado:
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File smoke_test_backend.ps1
+```
+
+Linux/macOS:
+
+```bash
+bash smoke_test_backend.sh
+```
+
+Comprobaciones incluidas:
+
+- `GET /health`
+- `POST /auth/token`
+- `POST /consult/audio`
+- `GET /consult/{consult_id}`
+- verificacion RBAC negativa sobre `/audio` con `device_id` incorrecto
+
+Opciones utiles:
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File smoke_test_backend.ps1 --base-url https://localhost --output-json
+PowerShell -ExecutionPolicy Bypass -File smoke_test_backend.ps1 --base-url https://mi-host.example --verify-ssl
+```
+
+Salida esperada:
+
+- estado final `PASS>0 FAIL=0`
+- codigo de salida `0` si todo pasa
+- codigo de salida `1` si falla cualquier check
