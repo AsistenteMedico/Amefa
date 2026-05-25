@@ -8,13 +8,13 @@ This ensures that when one worker opens the circuit breaker, all workers respect
 import json
 import logging
 import os
-import threading
-import tempfile
-import time
 import re
+import tempfile
+import threading
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from datetime import datetime, timedelta
 
 try:
     import fcntl
@@ -49,6 +49,17 @@ def _cache_ttl_seconds() -> float:
     except (TypeError, ValueError):
         value = 0.25
     return max(0.0, min(value, 5.0))
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _parse_timestamp(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
 
 def _acquire_file_lock(f):
@@ -125,9 +136,11 @@ def is_open(service_name: str = "llm") -> bool:
         open_until = state.get("open_until")
         if not open_until:
             return False
-        
-        now = datetime.utcnow().isoformat()
-        is_currently_open = now < open_until
+
+        try:
+            is_currently_open = _utc_now() < _parse_timestamp(open_until)
+        except ValueError:
+            is_currently_open = False
         
         if not is_currently_open:
             state["open_until"] = None
@@ -151,7 +164,7 @@ def on_failure(
         state["failure_count"] = state.get("failure_count", 0) + 1
         
         if state["failure_count"] >= threshold:
-            open_until = (datetime.utcnow() + timedelta(seconds=cooldown_seconds)).isoformat()
+            open_until = (_utc_now() + timedelta(seconds=cooldown_seconds)).isoformat()
             state["open_until"] = open_until
             state["failure_count"] = 0
             _write_state(service_name, state)

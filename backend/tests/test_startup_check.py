@@ -87,7 +87,8 @@ def _prepare_fake_project(tmp_path: Path) -> tuple[Path, dict[str, str], Path]:
     )
 
     env = os.environ.copy()
-    env["PATH"] = str(fake_bin)
+    original_path = env.get("PATH", "")
+    env["PATH"] = str(fake_bin) if not original_path else f"{fake_bin}{os.pathsep}{original_path}"
     return project_root, env, curl_path
 
 
