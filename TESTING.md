@@ -244,3 +244,51 @@ Salida esperada:
 - estado final `PASS>0 FAIL=0`
 - codigo de salida `0` si todo pasa
 - codigo de salida `1` si falla cualquier check
+
+## 15. Túnel ngrok para staging local desde tu PC
+
+Si tu backend de pruebas vive en tu PC y no tiene una URL publica, puedes crear un túnel `ngrok` y sincronizar automaticamente `STAGING_PUBLIC_URL` para que el workflow de staging pueda usar esa URL en el smoke post-deploy.
+
+Prerequisitos:
+
+- `ngrok` instalado y autenticado
+- token GitHub con permisos de escritura sobre variables de entorno del repo, en `GITHUB_TOKEN` o `GH_TOKEN`
+
+Inicio rapido en Windows:
+
+```powershell
+$env:NGROK_AUTHTOKEN="tu_token_ngrok"
+$env:GITHUB_TOKEN="tu_token_github"
+PowerShell -ExecutionPolicy Bypass -File staging_tunnel.ps1 start
+```
+
+Linux/macOS:
+
+```bash
+export NGROK_AUTHTOKEN="tu_token_ngrok"
+export GITHUB_TOKEN="tu_token_github"
+bash staging_tunnel.sh start
+```
+
+Comportamiento por defecto:
+
+- crea un túnel a `https://127.0.0.1:443`
+- obtiene la URL publica `https://...ngrok...`
+- actualiza `STAGING_PUBLIC_URL` en el entorno GitHub `staging`
+- crea automaticamente el environment `staging` si aun no existe
+- guarda el estado del túnel en el directorio temporal del sistema
+
+Comandos utiles:
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File staging_tunnel.ps1 status --output-json
+PowerShell -ExecutionPolicy Bypass -File staging_tunnel.ps1 stop
+PowerShell -ExecutionPolicy Bypass -File staging_tunnel.ps1 start --upstream-url http://127.0.0.1:8000 --scope repository
+PowerShell -ExecutionPolicy Bypass -File staging_tunnel.ps1 start --no-update-github
+```
+
+Notas operativas:
+
+- `stop` elimina `STAGING_PUBLIC_URL` por defecto si encuentra token GitHub, para no dejar una URL caducada.
+- Si ya tienes `gh auth login`, la herramienta puede reutilizar ese login aunque no exportes `GITHUB_TOKEN`.
+- Esto resuelve el acceso HTTP del smoke test. Si GitHub Actions tambien necesita entrar por SSH a tu PC para desplegar, tendras que exponer esa conectividad por separado.

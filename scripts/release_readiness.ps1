@@ -354,16 +354,16 @@ else {
 }
 
 if (-not $SkipSmoke) {
-    Invoke-Step -Name "Smoke health endpoint" -Action {
-        & $pythonCmd -c "import json,ssl,urllib.request;url='$BackendUrl'.rstrip('/')+'/health';ctx=ssl.create_default_context();ctx.check_hostname=False;ctx.verify_mode=ssl.CERT_NONE;resp=urllib.request.urlopen(url,context=ctx,timeout=10);data=json.loads(resp.read());assert data.get('status')=='ok',data;print(data)"
-        Assert-LastExitCode -Context "Smoke health endpoint"
+    Invoke-Step -Name "Smoke funcional reusable" -Action {
+        & powershell -ExecutionPolicy Bypass -File .\smoke_test_backend.ps1 --base-url $BackendUrl --output-json
+        Assert-LastExitCode -Context "Smoke funcional reusable"
     }
 
-    Invoke-Step -Name "Smoke flujo auth/audio/image" -Action {
+    Invoke-Step -Name "Smoke device ingest audio/image" -Action {
         $env:BACKEND_URL = $BackendUrl
         $env:VERIFY_SSL = "false"
         & $pythonCmd scripts/simulate_device.py
-        Assert-LastExitCode -Context "Smoke flujo auth/audio/image"
+        Assert-LastExitCode -Context "Smoke device ingest audio/image"
     }
 }
 else {

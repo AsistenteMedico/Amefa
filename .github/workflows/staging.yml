@@ -60,6 +60,14 @@ jobs:
     runs-on: ubuntu-latest
     environment: staging
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Deploy to staging
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -73,3 +81,24 @@ jobs:
             ${{ secrets.STAGING_ENV_FILE }}
             EOF
             docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+
+      - name: Smoke test staging deployment
+        env:
+          STAGING_PUBLIC_URL: ${{ vars.STAGING_PUBLIC_URL }}
+        run: |
+          SMOKE_URL="${STAGING_PUBLIC_URL:-https://${{ secrets.STAGING_HOST }}}"
+          echo "Smoke testing $SMOKE_URL"
+
+          for attempt in $(seq 1 12); do
+            if python scripts/smoke_test_backend.py --base-url "$SMOKE_URL" --output-json; then
+              exit 0
+            fi
+
+            if [ "$attempt" -lt 12 ]; then
+              echo "Smoke test attempt $attempt failed; retrying in 10s"
+              sleep 10
+            fi
+          done
+
+          echo "Staging smoke test failed after 12 attempts"
+          exit 1
