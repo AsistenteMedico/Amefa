@@ -10,8 +10,13 @@
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+script_source="${BASH_SOURCE[0]}"
+script_parent="${script_source%/*}"
+if [[ "$script_parent" == "$script_source" ]]; then
+    script_parent="."
+fi
+SCRIPT_DIR="$(cd "$script_parent" && pwd)"
+PROJECT_ROOT="${SCRIPT_DIR%/*}"
 ENV_FILE="$PROJECT_ROOT/.env"
 
 PASS_COUNT=0
@@ -50,21 +55,71 @@ run_curl() {
     fi
 }
 
+trim_whitespace() {
+    local value="$1"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    printf '%s' "$value"
+}
+
+pause_seconds() {
+    local seconds="$1"
+    if [[ "$seconds" -le 0 ]]; then
+        return
+    fi
+
+    if command -v sleep >/dev/null 2>&1; then
+        sleep "$seconds"
+        return
+    fi
+
+    read -r -t "$seconds" _unused || true
+}
+
 get_env_value() {
     local key="$1"
     if [[ ! -f "$ENV_FILE" ]]; then
         echo ""
         return
     fi
-    # Read KEY=value from first non-comment match.
-    awk -F'=' -v k="$key" '
-        $0 !~ /^[[:space:]]*#/ && $1 == k {
-            v = substr($0, index($0, "=") + 1)
-            gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-            print v
-            exit
-        }
-    ' "$ENV_FILE"
+
+    local line=""
+    local current_key=""
+    local value=""
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        current_key="$(trim_whitespace "${line%%=*}")"
+        if [[ -z "$current_key" || "$current_key" == \#* || "$line" != *"="* ]]; then
+            continue
+        fi
+        if [[ "$current_key" == "$key" ]]; then
+            value="${line#*=}"
+            trim_whitespace "$value"
+            return
+        fi
+    done < "$ENV_FILE"
+
+    echo ""
+}
+
+disk_available_kb() {
+    local df_output=""
+    local line=""
+    local filesystem=""
+    local blocks=""
+    local used=""
+    local available=""
+    local capacity=""
+    local mountpoint=""
+
+    df_output="$(df -Pk "$PROJECT_ROOT" 2>/dev/null || true)"
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ -z "$line" || "$line" == Filesystem* ]] && continue
+        read -r filesystem blocks used available capacity mountpoint <<< "$line"
+        if [[ -n "$available" ]]; then
+            printf '%s' "$available"
+            return
+        fi
+    done <<< "$df_output"
 }
 
 check_command() {
@@ -106,7 +161,7 @@ else
 fi
 
 if has_command "df"; then
-    avail_kb=$(df -Pk "$PROJECT_ROOT" | awk 'NR==2 {print $4}')
+    avail_kb="$(disk_available_kb)"
     required_kb=$((10 * 1024 * 1024))
     if [[ -n "$avail_kb" ]] && [[ "$avail_kb" -ge "$required_kb" ]]; then
         pass "espacio libre suficiente (>= 10 GB)"
@@ -251,7 +306,7 @@ check_health_endpoint() {
             pass "${label} healthy en ${url}/health"
             return 0
         fi
-        sleep "$retry_wait"
+        pause_seconds "$retry_wait"
         elapsed=$((elapsed + retry_wait))
     done
 
