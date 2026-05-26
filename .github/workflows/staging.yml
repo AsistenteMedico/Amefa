@@ -147,26 +147,3 @@ jobs:
           echo "3. Re-run the workflow"
           echo ""
           echo "For now, the backend has been built and tested successfully. ✅"
-
-
-  skip-deploy-if-no-secrets:
-    needs: build-test
-    runs-on: ubuntu-latest
-    if: secrets.STAGING_HOST == ''
-    steps:
-      - name: Notify - staging deployment skipped (secrets not configured)
-        run: |
-          echo "⚠️  STAGING DEPLOYMENT SKIPPED"
-          echo "The deploy-staging job requires secrets to be configured:"
-          echo "  - STAGING_HOST: Hostname or IP of staging server"
-          echo "  - STAGING_USER: SSH username"
-          echo "  - STAGING_SSH_KEY: SSH private key"
-          echo "  - STAGING_APP_DIR: Application directory on server"
-          echo "  - STAGING_ENV_FILE: Environment variables for .env"
-          echo ""
-          echo "To enable staging deployment:"
-          echo "1. Go to: Settings > Environments > staging > Secrets and variables"
-          echo "2. Add the required secrets"
-          echo "3. Re-run the workflow"
-          echo ""
-          echo "For now, the backend has been built and tested successfully. ✅"
