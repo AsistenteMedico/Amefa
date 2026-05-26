@@ -1,0 +1,9 @@
+# Optional AI dependencies for easyOCR, PaddleOCR, embeddings, and RAG.
+# These require torch and CUDA packages, dramatically increasing image size.
+# Only install if AI_OCR_ENGINE=easyocr or AI_LLM_ENABLED=true requires them.
+# Build with: pip install -r requirements-optional.txt
+
+easyocr==1.7.1
+paddleocr==2.8.1
+fastembed==0.4.2
+faiss-cpu==1.8.0.post1
