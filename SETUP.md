@@ -194,7 +194,7 @@ CORS_ALLOWED_ORIGINS=https://localhost,https://192.168.1.100,https://app.healthc
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `AI_OCR_ENABLED` | `false` | Enable/disable OCR |
-| **`AI_OCR_ENGINE`** | **`easyocr`** | Primary OCR engine: see [OCR Engine Selection](#ocr-engine-selection) |
+| **`AI_OCR_ENGINE`** | **`tesseract`** | Primary OCR engine: see [OCR Engine Selection](#ocr-engine-selection). Default is tesseract because it is the only engine bundled in the standard image; `easyocr` and `paddle` require installing `backend/requirements-optional.txt`. |
 | `AI_OCR_LANGUAGE` | `es` | Language code (unused if using easyocr, see AI_OCR_EASYOCR_LANGS) |
 | `AI_OCR_EASYOCR_LANGS` | `es,en` | Languages for EasyOCR (comma-separated) |
 | `AI_OCR_TESSERACT_LANG` | `spa+eng` | Language pack for Tesseract (e.g., `eng`, `spa+eng`) |
@@ -548,12 +548,28 @@ AI_OCR_ENGINE=paddle           # Optimized for East Asian languages
 
 ### Installation Notes
 
-#### EasyOCR (Default)
+#### Tesseract (Default)
 ```bash
-# Automatically installed via requirements.txt
-# First run downloads models (~200MB per language)
-# On restart, uses cached models
+# System package is installed automatically:
+#   - Docker image: apt-get install tesseract-ocr tesseract-ocr-spa
+#   - Linux host:   sudo apt-get install tesseract-ocr tesseract-ocr-spa
+#   - macOS host:   brew install tesseract tesseract-lang
+#   - Windows host: choco install tesseract  (or installer from UB-Mannheim)
+#
+# Python binding pytesseract ships in backend/requirements.txt.
+# Verify: tesseract --version
+#
+# Language packs: spa (Spanish), eng (English), fra (French), ...
+# Combine with +: AI_OCR_TESSERACT_LANG=spa+eng
+```
 
+#### EasyOCR (Optional, ~500MB)
+```bash
+# NOT installed by default. To enable:
+#   pip install -r backend/requirements-optional.txt
+# Then set AI_OCR_ENGINE=easyocr in your .env or compose file.
+#
+# First run downloads models (~200MB per language) into AI_MODEL_CACHE_DIR.
 # Languages: es, en, ch_sim, ch_tra, ko, ja, ...
 # Full list: https://github.com/JaidedAI/EasyOCR#supported-languages
 ```
@@ -571,10 +587,13 @@ tesseract --version
 # Format: AI_OCR_TESSERACT_LANG=spa+eng (combined with +)
 ```
 
-#### PaddleOCR
+#### PaddleOCR (Optional, ~500MB)
 ```bash
-# Automatically installed via requirements.txt
-# First run downloads models (~50MB)
+# NOT installed by default. To enable:
+#   pip install -r backend/requirements-optional.txt
+# Then set AI_OCR_ENGINE=paddle in your .env or compose file.
+#
+# First run downloads models (~50MB).
 # Optimized for: Chinese Simplified, Chinese Traditional, Japanese, English
 
 # Supports AI_OCR_EASYOCR_GPU=true for acceleration

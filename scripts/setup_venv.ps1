@@ -57,6 +57,27 @@ if ($response -eq 'y' -or $response -eq 'Y') {
     } else {
         Write-Host "ERROR: backend/requirements.txt not found" -ForegroundColor Red
     }
+
+    # Optional heavy AI engines (easyocr, paddleocr, fastembed, faiss-cpu).
+    # ~500MB+ download; only needed if the user wants AI_OCR_ENGINE=easyocr/paddle
+    # or RAG with embeddings. Default is "No": the backend works with tesseract
+    # OCR and lexical RAG fallback out of the box.
+    Write-Host ""
+    Write-Host "¿Instalar motores OCR avanzados (easyocr/paddleocr + RAG embeddings, ~500MB)? [s/N]" -ForegroundColor Yellow
+    Write-Host "  - Recomendado solo si tienes GPU o quieres mejor precision de OCR." -ForegroundColor Gray
+    Write-Host "  - El backend funciona sin esto usando tesseract (incluido)." -ForegroundColor Gray
+    $optionalResponse = Read-Host
+    if ($optionalResponse -eq 's' -or $optionalResponse -eq 'S' -or $optionalResponse -eq 'y' -or $optionalResponse -eq 'Y') {
+        if (Test-Path "backend/requirements-optional.txt") {
+            Write-Host "Installing optional AI dependencies (this may take several minutes)..." -ForegroundColor Yellow
+            pip install -r backend/requirements-optional.txt
+            Write-Host "✓ Optional AI dependencies installed!" -ForegroundColor Green
+        } else {
+            Write-Host "ERROR: backend/requirements-optional.txt not found" -ForegroundColor Red
+        }
+    } else {
+        Write-Host "Skipped optional AI dependencies. Default OCR engine: tesseract." -ForegroundColor Cyan
+    }
 }
 
 Write-Host ""

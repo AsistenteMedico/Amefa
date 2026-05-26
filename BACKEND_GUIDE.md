@@ -25,6 +25,14 @@ This script will:
 - ✓ Upgrade pip, setuptools, wheel
 - ✓ Optionally install backend dependencies
 
+> **Dependencias opcionales (OCR avanzado + RAG)**: el archivo
+> `backend/requirements.txt` instala solo lo esencial (Tesseract OCR + RAG
+> lexical, ~50MB). Para activar `easyocr`, `paddleocr` o RAG con embeddings
+> instala además `backend/requirements-optional.txt` (~500MB, incluye
+> `torch`). Los scripts `scripts/setup_venv.{sh,ps1}` preguntan al final si
+> quieres instalarlas. El backend arranca igual sin ellas (degrada con un
+> warning explicativo en logs).
+
 ### 2. Docker Setup (Optional for Direct Backend Development)
 
 If you want to run the backend locally without Docker:

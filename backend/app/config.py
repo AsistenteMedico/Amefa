@@ -52,10 +52,14 @@ class OCRConfig:
     def from_env(cls) -> "OCRConfig":
         easyocr_langs_str = os.getenv("AI_OCR_EASYOCR_LANGS", "es,en").strip()
         easyocr_langs = [l.strip() for l in easyocr_langs_str.split(",") if l.strip()]
-        
+
+        # Default engine is 'tesseract': it is the only engine guaranteed to be
+        # available in every install path (apt-get tesseract-ocr in Dockerfile,
+        # included in setup scripts). Heavier engines (easyocr, paddle) require
+        # installing backend/requirements-optional.txt.
         return cls(
             enabled=_parse_bool(os.getenv("AI_OCR_ENABLED", "false")),
-            engine=_parse_enum(os.getenv("AI_OCR_ENGINE", "easyocr"), ["easyocr", "tesseract", "paddle"]),
+            engine=_parse_enum(os.getenv("AI_OCR_ENGINE", "tesseract"), ["easyocr", "tesseract", "paddle"]),
             language=os.getenv("AI_OCR_LANGUAGE", "es").strip() or "es",
             easyocr_langs=easyocr_langs or ["es", "en"],
             tesseract_lang=os.getenv("AI_OCR_TESSERACT_LANG", "spa+eng").strip() or "spa+eng",

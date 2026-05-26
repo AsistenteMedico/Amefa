@@ -46,7 +46,9 @@ def preload_ocr_model() -> None:
     """Warm up OCR model in memory to reduce first-request latency."""
     if os.getenv("AI_OCR_ENABLED", "false").lower() != "true":
         return
-    engine = os.getenv("AI_OCR_ENGINE", "easyocr").strip().lower()
+    engine = os.getenv("AI_OCR_ENGINE", "tesseract").strip().lower()
+    if not _check_ocr_engine_available(engine):
+        return
     if engine == "tesseract":
         _get_tesseract_ready()
         return
@@ -54,6 +56,49 @@ def preload_ocr_model() -> None:
         _get_paddle_ocr()
         return
     _get_easyocr_reader()
+
+
+def _check_ocr_engine_available(engine: str) -> bool:
+    """Verify the configured OCR engine's Python package is importable.
+
+    Logs a clear warning with the install command when the package is missing,
+    so the operator knows how to enable the requested engine. Returns True when
+    the engine is usable, False otherwise (caller should skip preload).
+    """
+    if engine == "tesseract":
+        try:
+            import pytesseract  # noqa: F401
+            return True
+        except ImportError:
+            _log.warning(
+                "OCR: AI_OCR_ENGINE=tesseract pero el paquete 'pytesseract' no esta instalado. "
+                "Instalalo con: pip install -r backend/requirements.txt"
+            )
+            return False
+    if engine == "easyocr":
+        try:
+            import easyocr  # noqa: F401
+            return True
+        except ImportError:
+            _log.warning(
+                "OCR: AI_OCR_ENGINE=easyocr pero el paquete 'easyocr' no esta instalado. "
+                "Instala dependencias opcionales con: pip install -r backend/requirements-optional.txt. "
+                "El backend continuara, pero las peticiones OCR devolveran texto vacio hasta que se instale."
+            )
+            return False
+    if engine == "paddle":
+        try:
+            from paddleocr import PaddleOCR  # noqa: F401
+            return True
+        except ImportError:
+            _log.warning(
+                "OCR: AI_OCR_ENGINE=paddle pero el paquete 'paddleocr' no esta instalado. "
+                "Instala dependencias opcionales con: pip install -r backend/requirements-optional.txt. "
+                "El backend continuara, pero las peticiones OCR devolveran texto vacio hasta que se instale."
+            )
+            return False
+    _log.warning("OCR: motor desconocido '%s'. Valores validos: tesseract, easyocr, paddle.", engine)
+    return False
 
 
 def reset_ocr_runtime() -> None:
@@ -137,7 +182,7 @@ def _inc_ocr_fallback_metric(from_engine: str, to_engine: str, outcome: str) -> 
 
 def _extract_with_configured_engine(raw: bytes) -> tuple[str, float]:
     """Run the configured OCR engine and, when needed, its fallback chain."""
-    engine = os.getenv("AI_OCR_ENGINE", "easyocr").strip().lower()
+    engine = os.getenv("AI_OCR_ENGINE", "tesseract").strip().lower()
     if engine == "tesseract":
         text, conf = _extract_with_tesseract(raw)
         if not text:
@@ -149,7 +194,7 @@ def _extract_with_configured_engine(raw: bytes) -> tuple[str, float]:
             _log.warning("OCR: engine configured='paddle' sin texto extraido (conf=%.2f)", conf)
         return text, conf
 
-    # Default and recommended path.
+    # easyocr path: primary + fallback chain (tesseract, paddle).
     primary_text, primary_conf = _extract_with_easyocr(raw)
     mode = _ocr_fallback_mode()
 

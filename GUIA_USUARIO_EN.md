@@ -92,9 +92,13 @@ Example on Windows:
 PowerShell -ExecutionPolicy Bypass -File scripts\setup_venv.ps1
 .\.venv\Scripts\Activate.ps1
 pip install -r backend/requirements.txt
+# Optional (~500MB): only if you want advanced AI OCR (easyocr/paddleocr)
+# pip install -r backend/requirements-optional.txt
 cd backend
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
+
+> AMEFA works without the optional package using Tesseract OCR (included). Install `requirements-optional.txt` only if you need more advanced AI-based text recognition.
 
 ### What each step does
 

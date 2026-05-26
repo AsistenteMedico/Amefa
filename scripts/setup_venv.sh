@@ -69,6 +69,27 @@ if [[ "$response" == "y" || "$response" == "Y" ]]; then
     else
         echo "ERROR: backend/requirements.txt not found"
     fi
+
+    # Optional heavy AI engines (easyocr, paddleocr, fastembed, faiss-cpu).
+    # ~500MB+ download; only needed if the user wants AI_OCR_ENGINE=easyocr/paddle
+    # or RAG with embeddings. Default is "No": the backend works with tesseract
+    # OCR and lexical RAG fallback out of the box.
+    echo ""
+    echo "¿Instalar motores OCR avanzados (easyocr/paddleocr + RAG embeddings, ~500MB)? [s/N]"
+    echo "  - Recomendado solo si tienes GPU o quieres mejor precision de OCR."
+    echo "  - El backend funciona sin esto usando tesseract (incluido)."
+    read -r optional_response
+    if [[ "$optional_response" == "s" || "$optional_response" == "S" || "$optional_response" == "y" || "$optional_response" == "Y" ]]; then
+        if [[ -f "$ROOT/backend/requirements-optional.txt" ]]; then
+            echo "Installing optional AI dependencies (this may take several minutes)..."
+            pip install -r "$ROOT/backend/requirements-optional.txt"
+            echo "✓ Optional AI dependencies installed!"
+        else
+            echo "ERROR: backend/requirements-optional.txt not found"
+        fi
+    else
+        echo "Skipped optional AI dependencies. Default OCR engine: tesseract."
+    fi
 fi
 
 echo ""

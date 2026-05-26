@@ -11,6 +11,10 @@ services:
       AI_MODEL_CACHE_DIR: /srv/model_cache
       HF_HOME: /srv/model_cache
       XDG_CACHE_HOME: /srv/model_cache
+      # OCR defaults to tesseract (only engine bundled in the production image).
+      # To enable easyocr/paddleocr you must rebuild the image including
+      # backend/requirements-optional.txt and set AI_OCR_ENGINE accordingly.
+      AI_OCR_ENGINE: tesseract
       AI_LLM_PROVIDER: ollama
       AI_LLM_BASE_URL: http://ollama:11434
       STORAGE_BACKEND: redis

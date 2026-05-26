@@ -1,3 +1,15 @@
+# Core runtime dependencies for the Ameba backend.
+#
+# These packages are required for every install path (Docker, manual venv,
+# CI). Heavy AI engines (easyocr, paddleocr, fastembed, faiss-cpu) live in
+# backend/requirements-optional.txt and are only needed when the operator
+# explicitly enables them via AI_OCR_ENGINE=easyocr/paddle or wants RAG with
+# embeddings instead of the lexical fallback.
+#
+# Default OCR engine is 'tesseract' (apt-get tesseract-ocr in Dockerfile,
+# pytesseract here). Default RAG uses lexical search when embeddings are
+# unavailable; install requirements-optional.txt to enable FAISS.
+
 fastapi==0.115.0
 uvicorn[standard]==0.30.6
 python-jose[cryptography]==3.3.0

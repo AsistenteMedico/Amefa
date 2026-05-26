@@ -113,7 +113,30 @@ _RAG_STATE: dict[str, object] = {
 def preload_rag_index() -> None:
     if os.getenv("AI_RAG_ENABLED", "true").lower() != "true":
         return
+    if not _check_rag_dependencies_available():
+        return
     _ensure_rag_ready()
+
+
+def _check_rag_dependencies_available() -> bool:
+    """Verify RAG runtime dependencies (faiss, fastembed) are importable.
+
+    These packages live in backend/requirements-optional.txt because they pull
+    large transitive dependencies. When missing, the backend still serves RAG
+    queries via a lexical fallback in retrieve_context(); this check only
+    short-circuits the FAISS preload to avoid noisy stack traces in logs.
+    """
+    try:
+        import faiss  # noqa: F401
+        from fastembed import TextEmbedding  # noqa: F401
+        return True
+    except ImportError:
+        _log.warning(
+            "RAG: AI_RAG_ENABLED=true pero faltan 'faiss-cpu' o 'fastembed'. "
+            "Instala dependencias opcionales con: pip install -r backend/requirements-optional.txt. "
+            "El backend continuara y respondera con busqueda lexical (sin embeddings)."
+        )
+        return False
 
 
 def retrieve_context(query_type: str, query_text: str, top_k: int = 3) -> dict[str, object]:

@@ -92,9 +92,13 @@ https://localhost/health
 PowerShell -ExecutionPolicy Bypass -File scripts\setup_venv.ps1
 .\.venv\Scripts\Activate.ps1
 pip install -r backend/requirements.txt
+# Optional (~500MB): for advanced AI OCR (easyocr/paddleocr) only
+# pip install -r backend/requirements-optional.txt
 cd backend
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
+
+> يعمل AMEFA بدون الحزمة الاختيارية باستخدام Tesseract OCR (متضمّن). ثبّت `requirements-optional.txt` فقط إذا كنت تحتاج إلى تعرّف نص أكثر تقدّمًا بالذكاء الاصطناعي.
 
 ### ماذا يفعل كل خطوة
 
