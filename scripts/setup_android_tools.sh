@@ -168,9 +168,10 @@ echo "============================================"
 echo "AMEFA - Android Setup COMPLETADO"
 echo "============================================"
 echo ""
-echo "Siguiente paso: Compilar APK de AMEFA"
-echo "  cd android_client"
-echo "  ./gradlew assembleDebug"
+echo "Siguiente paso: Compilar el cliente principal android_app"
+echo "  cd android_app"
+echo "  npm install"
+echo "  npm run build"
 echo ""
 
 exit 0

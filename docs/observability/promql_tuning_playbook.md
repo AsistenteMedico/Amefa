@@ -14,6 +14,8 @@ Archivos base del stack:
 - `docker-compose.observability.yml`
 - `docs/observability/stack/prometheus/prometheus.yml`
 - `docs/observability/stack/alertmanager/alertmanager.yml`
+- `docs/observability/stack/alertmanager/alertmanager.channels.example.yml`
+- `docs/observability/stack/alertmanager/alertmanager.channels.local.sample.yml`
 - `docs/observability/stack/grafana/provisioning/datasources/datasource.yml`
 - `docs/observability/stack/grafana/provisioning/dashboards/dashboard.yml`
 
@@ -62,6 +64,11 @@ URLs:
 - Alertmanager: `http://localhost:9093`
 - Grafana: `http://localhost:3000` (admin/admin)
 
+Enrutado por severidad (Alertmanager):
+- `severity=critical` se enruta a receiver `backend-critical`.
+- `severity=warning` se enruta a receiver `backend-warning`.
+- Config actual segura por defecto: receivers sin destino externo (no-op) hasta configurar canales reales.
+
 Health-check rapido del stack:
 
 ```bash
@@ -75,6 +82,21 @@ PowerShell -ExecutionPolicy Bypass -File check_observability.ps1
 ```powershell
 check_observability.bat
 ```
+
+Prueba sintetica de enrutado warning/critical en Alertmanager:
+
+```bash
+bash test_alert_routing.sh
+```
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File test_alert_routing.ps1
+```
+
+Opciones utiles:
+- `--alertmanager-url http://localhost:9093`
+- `--wait-seconds 20`
+- `--ttl-seconds 120`
 
 Tambien disponible desde el launcher principal:
 
@@ -92,6 +114,28 @@ Opciones utiles:
 Nota:
 - El scrape target por defecto es `host.docker.internal:8000`.
 - Si tu backend escucha en otro host/puerto, ajusta `docs/observability/stack/prometheus/prometheus.yml`.
+- Para activar notificaciones reales, edita `docs/observability/stack/alertmanager/alertmanager.yml` y agrega webhook/email/slack en `backend-warning` y `backend-critical`.
+
+Activacion segura de canales reales (sin tocar archivo base):
+1. Copiar plantilla:
+  - `docs/observability/stack/alertmanager/alertmanager.channels.example.yml`
+2. Guardar como un archivo local no versionado (ejemplo):
+  - `docs/observability/stack/alertmanager/alertmanager.channels.local.yml`
+3. Ajustar URLs/credenciales de `backend-warning` y `backend-critical`.
+4. Arrancar stack indicando config alterna:
+
+```bash
+ALERTMANAGER_CONFIG_FILE=./docs/observability/stack/alertmanager/alertmanager.channels.local.yml \
+bash start_observability.sh upcheck production
+```
+
+```powershell
+$env:ALERTMANAGER_CONFIG_FILE='./docs/observability/stack/alertmanager/alertmanager.channels.local.yml'
+PowerShell -ExecutionPolicy Bypass -File start_observability.ps1 -Command upcheck -Profile production
+```
+
+Runbook recomendado:
+- `docs/observability/alertmanager_channels_runbook.md`
 
 ## Prometheus alert rules quick setup
 
@@ -360,3 +404,47 @@ Ajusta de forma incremental (10-20% por cambio), 24h por iteracion:
 - Operacion en vivo: 5m
 - Analisis de tendencia diaria: 1h
 - Comparacion antes/despues de cambio: 24h
+
+## 9) LLM Probe Alerting (hecho vs ruido)
+
+Objetivo: decidir escalado con evidencia rapida sobre el endpoint admin `/health/llm-probe`.
+
+Metricas base:
+- `llm_probe_events_total{provider,result}`
+- `result`: `ok`, `error`, `missing_key`, `disabled`, `rate_limited`
+
+Consultas operativas:
+
+Errores por proveedor (ultimos 10m):
+
+```promql
+sum by (provider) (
+  increase(llm_probe_events_total{result="error"}[10m])
+)
+```
+
+Rate-limited total (ultimos 10m):
+
+```promql
+sum(
+  increase(llm_probe_events_total{result="rate_limited"}[10m])
+)
+```
+
+Missing key por proveedor (ultimos 15m):
+
+```promql
+sum by (provider) (
+  increase(llm_probe_events_total{result="missing_key"}[15m])
+)
+```
+
+Interpretacion rapida:
+1. `error` sostenido: incidente real de conectividad/configuracion con proveedor.
+2. `rate_limited` en pico: abuso o automatizacion incorrecta; revisar frecuencia de probes.
+3. `missing_key`: drift de secretos o despliegue incompleto; corregir antes de escalar al proveedor.
+
+Reglas incluidas:
+- Baseline: `docs/observability/prometheus_alert_rules.yml`
+- Staging: `docs/observability/prometheus_alert_rules.staging.yml`
+- Production: `docs/observability/prometheus_alert_rules.production.yml`

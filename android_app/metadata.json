@@ -1,0 +1,6 @@
+{
+  "name": "Consulta Médica y Soporte Emocional",
+  "description": "Plataforma inteligente de consulta médica, análisis de fármacos, salud preventiva, monitorización de wearables y soporte psicológico.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

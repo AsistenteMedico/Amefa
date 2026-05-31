@@ -83,6 +83,30 @@ class _OpenAICompatibleClient:
         )
 
 
+class _GeminiNativeClient:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict, dict | None]] = []
+
+    def post(self, url: str, json: dict, headers: dict | None = None):
+        self.calls.append((url, json, headers))
+        return _FakeLLMResponse(
+            status_code=200,
+            payload={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": '{"patient_friendly_answer":"ok-gemini","clinical_summary":"sum","red_flags":[],"next_steps":[],"confidence":"0.84"}'
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+
 def test_llm_client_reused_when_timeout_unchanged(monkeypatch) -> None:
     monkeypatch.setenv("AI_LLM_TIMEOUT_SECONDS", "20")
     llm_service.close_llm_client()
@@ -393,3 +417,50 @@ def test_llm_openai_compatible_provider_uses_chat_completions(monkeypatch) -> No
     assert client.calls[0][0] == "https://api.openai.example/v1/chat/completions"
     assert client.calls[0][1]["model"] == "gpt-4o-mini"
     assert client.calls[0][2] == {"Authorization": "Bearer secret-token"}
+
+
+def test_llm_gemini_provider_uses_generate_content(monkeypatch) -> None:
+    runtime = llm_service.get_llm_runtime()
+    client = _GeminiNativeClient()
+
+    monkeypatch.setattr(runtime, "_get_llm_client", lambda: client)
+    monkeypatch.setattr(runtime, "_sleep", lambda _seconds: None)
+    monkeypatch.setenv("AI_LLM_GEMINI_MAX_OUTPUT_TOKENS", "900")
+    monkeypatch.setattr(
+        llm_service,
+        "get_llm_settings",
+        lambda: llm_service.LLMConfig(
+            enabled=True,
+            provider="gemini",
+            base_url="https://generativelanguage.googleapis.com/v1beta",
+            model="gemini-2.0-flash",
+            api_key="gemini-secret",
+            timeout_seconds=30.0,
+            retry_attempts=2,
+            retry_backoff_seconds=0.15,
+            retry_max_total_backoff_seconds=0.60,
+            circuit_breaker_enabled=False,
+            circuit_breaker_failure_threshold=5,
+            circuit_breaker_cooldown_seconds=20.0,
+            retry_sleep_enabled=False,
+        ),
+    )
+
+    out = llm_service._generate_with_provider(
+        query_type="general",
+        transcript="hola",
+        ocr_text="",
+        urgency_level="low",
+        recommended_action="descanso",
+        context_summary="resumen",
+        citations=[],
+    )
+
+    assert out is not None
+    assert out["patient_friendly_answer"] == "ok-gemini"
+    assert client.calls[0][0] == (
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+    )
+    assert client.calls[0][1]["generationConfig"]["responseMimeType"] == "application/json"
+    assert client.calls[0][1]["generationConfig"]["maxOutputTokens"] == 900
+    assert client.calls[0][2] == {"x-goog-api-key": "gemini-secret"}

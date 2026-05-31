@@ -3,6 +3,10 @@ import logging
 import os
 import threading
 import time
+import hashlib
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import replace
 from typing import Any, Protocol
 from collections.abc import Callable
 
@@ -69,8 +73,16 @@ def _get_llm_cache_client() -> object | None:
     return _llm_cache_client
 
 
-def _llm_cache_key(provider: str, model: str, query_type: str, transcript: str, ocr_text: str) -> str:
-    content = f"{provider}|{model}|{query_type}|{transcript}|{ocr_text}"
+def _llm_cache_key(
+    provider: str,
+    model: str,
+    query_type: str,
+    transcript: str,
+    ocr_text: str,
+    cache_scope: str,
+    api_key_fingerprint: str,
+) -> str:
+    content = f"{cache_scope}|{api_key_fingerprint}|{provider}|{model}|{query_type}|{transcript}|{ocr_text}"
     return "ameba:llm_cache:" + json.dumps(content, sort_keys=True).__hash__().__abs__().__format__("016x")[:16]
 
 
@@ -135,12 +147,40 @@ class LlmRuntimeProtocol(Protocol):
 
 _llm_settings_provider_lock = threading.Lock()
 _llm_settings_provider: Callable[[], LLMConfig] = LLMConfig.from_env
+_llm_api_key_override: ContextVar[str | None] = ContextVar("llm_api_key_override", default=None)
+_llm_cache_scope_override: ContextVar[str | None] = ContextVar("llm_cache_scope_override", default=None)
+
+
+def _api_key_fingerprint(api_key: str | None) -> str:
+    normalized = (api_key or "").strip()
+    if not normalized:
+        return "no-key"
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:12]
+
+
+def _current_llm_cache_scope() -> str:
+    return (_llm_cache_scope_override.get() or "global").strip().lower() or "global"
 
 
 def get_llm_settings() -> LLMConfig:
     with _llm_settings_provider_lock:
         provider = _llm_settings_provider
-    return provider()
+    cfg = provider()
+    override_api_key = _llm_api_key_override.get()
+    if override_api_key is None:
+        return cfg
+    return replace(cfg, api_key=override_api_key)
+
+
+@contextmanager
+def llm_settings_override(*, api_key: str | None, cache_scope: str | None = None):
+    api_key_token = _llm_api_key_override.set((api_key or "").strip() or None)
+    cache_scope_token = _llm_cache_scope_override.set((cache_scope or "").strip().lower() or None)
+    try:
+        yield
+    finally:
+        _llm_cache_scope_override.reset(cache_scope_token)
+        _llm_api_key_override.reset(api_key_token)
 
 
 def set_llm_settings_provider(provider: Callable[[], LLMConfig]) -> None:
@@ -333,6 +373,10 @@ class LlmRuntime:
 
     def _provider_headers(self, cfg: LLMConfig) -> dict[str, str]:
         headers: dict[str, str] = {}
+        if cfg.provider == "gemini":
+            if cfg.api_key:
+                headers["x-goog-api-key"] = cfg.api_key
+            return headers
         if cfg.api_key:
             headers["Authorization"] = f"Bearer {cfg.api_key}"
         return headers
@@ -402,6 +446,47 @@ class LlmRuntime:
         }
         return self._post_json(client, f"{base_url}/chat/completions", body, self._provider_headers(cfg))
 
+    def _request_gemini(
+        self,
+        client: httpx.Client,
+        *,
+        cfg: LLMConfig,
+        base_url: str,
+        system_prompt: str,
+        user_payload: dict[str, Any],
+    ) -> httpx.Response:
+        if not cfg.api_key:
+            raise ValueError("AI_LLM_API_KEY is required when AI_LLM_PROVIDER=gemini")
+
+        try:
+            max_output_tokens = int(os.getenv("AI_LLM_GEMINI_MAX_OUTPUT_TOKENS", "1024"))
+        except (TypeError, ValueError):
+            max_output_tokens = 1024
+        max_output_tokens = max(64, min(8192, max_output_tokens))
+
+        body = {
+            "system_instruction": {
+                "parts": [{"text": system_prompt}],
+            },
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [{"text": json.dumps(user_payload, ensure_ascii=False)}],
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0.2,
+                "responseMimeType": "application/json",
+                "maxOutputTokens": max_output_tokens,
+            },
+        }
+        return self._post_json(
+            client,
+            f"{base_url}/models/{cfg.model}:generateContent",
+            body,
+            self._provider_headers(cfg),
+        )
+
     def _request_provider(
         self,
         client: httpx.Client,
@@ -427,12 +512,45 @@ class LlmRuntime:
                 system_prompt=system_prompt,
                 user_payload=user_payload,
             )
+        if cfg.provider == "gemini":
+            return self._request_gemini(
+                client,
+                cfg=cfg,
+                base_url=base_url,
+                system_prompt=system_prompt,
+                user_payload=user_payload,
+            )
         raise ValueError(f"Unsupported AI_LLM_PROVIDER: {cfg.provider}")
 
     def _extract_provider_raw_text(self, cfg: LLMConfig, response: httpx.Response) -> str:
         payload = response.json()
         if cfg.provider == "ollama":
             return str(payload.get("response", ""))
+
+        if cfg.provider == "gemini":
+            candidates = payload.get("candidates")
+            if not isinstance(candidates, list) or not candidates:
+                raise ValueError("LLM response missing candidates")
+
+            first = candidates[0] if isinstance(candidates[0], dict) else {}
+            content = first.get("content", {}) if isinstance(first, dict) else {}
+            parts = content.get("parts", []) if isinstance(content, dict) else []
+            if not isinstance(parts, list) or not parts:
+                raise ValueError("LLM response missing candidate text")
+
+            text_parts: list[str] = []
+            for part in parts:
+                if isinstance(part, dict):
+                    text = part.get("text")
+                    if text is not None:
+                        text_parts.append(str(text))
+                else:
+                    text_parts.append(str(part))
+
+            raw = "".join(text_parts).strip()
+            if not raw:
+                raise ValueError("LLM response missing candidate text")
+            return raw
 
         choices = payload.get("choices")
         if not isinstance(choices, list) or not choices:
@@ -507,7 +625,15 @@ class LlmRuntime:
         cfg = get_llm_settings()
 
         # Caché de respuestas LLM (opt-in, desactivada por defecto)
-        _cache_key = _llm_cache_key(cfg.provider, cfg.model, query_type, transcript, ocr_text)
+        _cache_key = _llm_cache_key(
+            cfg.provider,
+            cfg.model,
+            query_type,
+            transcript,
+            ocr_text,
+            _current_llm_cache_scope(),
+            _api_key_fingerprint(cfg.api_key),
+        )
         cached = _llm_cache_get(_cache_key)
         if cached is not None:
             return cached

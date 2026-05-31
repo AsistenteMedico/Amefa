@@ -98,26 +98,41 @@ if ($LASTEXITCODE -eq 0) {
     Log-Error "Backend tests: FALLIDOS (exit code: $LASTEXITCODE)"
 }
 
-# === FASE 3: Tests Android ===
-Log-Header "FASE 3: Tests Android (Gradle)"
+# === FASE 3: Tests android_app ===
+Log-Header "FASE 3: Tests android_app (npm)"
 
-if (Test-Path "android_client") {
-    Push-Location "android_client"
-    Log-Info "Ejecutando: gradlew.bat testDebugUnitTest assembleDebug"
-    & .\gradlew.bat testDebugUnitTest assembleDebug 2>&1 | Select-Object -Last 50
+if (Test-Path "android_app") {
+    Push-Location "android_app"
+    if (Test-Path "package-lock.json") {
+        Log-Info "Ejecutando: npm.cmd ci"
+        & npm.cmd ci 2>&1 | Select-Object -Last 50
+    } else {
+        Log-Info "Ejecutando: npm.cmd install"
+        & npm.cmd install 2>&1 | Select-Object -Last 50
+    }
+
+    if ($LASTEXITCODE -eq 0) {
+        Log-Info "Ejecutando: npm.cmd run lint"
+        & npm.cmd run lint 2>&1 | Select-Object -Last 50
+    }
+
+    if ($LASTEXITCODE -eq 0) {
+        Log-Info "Ejecutando: npm.cmd run build"
+        & npm.cmd run build 2>&1 | Select-Object -Last 50
+    }
     
     if ($LASTEXITCODE -eq 0) {
-        Log-Success "Android tests y build: EXITOSOS"
-        if (Test-Path "app/build/outputs/apk/debug/app-debug.apk") {
-            Log-Success "APK debug generado correctamente"
+        Log-Success "android_app lint y build: EXITOSOS"
+        if (Test-Path "dist/index.html") {
+            Log-Success "Bundle dist generado correctamente"
         }
     } else {
-        Log-Error "Android tests o build: FALLIDOS (exit code: $LASTEXITCODE)"
+        Log-Error "android_app lint o build: FALLIDOS (exit code: $LASTEXITCODE)"
     }
     
     Pop-Location
 } else {
-    Log-Error "Carpeta android_client no encontrada"
+    Log-Error "Carpeta android_app no encontrada"
 }
 
 # === FASE 4: Config y Docs ===

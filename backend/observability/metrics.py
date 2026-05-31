@@ -62,6 +62,21 @@ AI_STAGE_INFLIGHT = Gauge(
     "Current in-flight consult stage operations",
     ["stage", "modality"],
 )
+TENANT_QUOTA_EVENTS = Counter(
+    "tenant_quota_events_total",
+    "Tenant quota evaluations by plan and outcome",
+    ["tenant_id", "plan", "modality", "outcome"],
+)
+TENANT_QUOTA_REMAINING = Gauge(
+    "tenant_quota_remaining",
+    "Remaining tenant quota after each evaluated request",
+    ["tenant_id", "plan", "modality", "window"],
+)
+LLM_PROBE_EVENTS = Counter(
+    "llm_probe_events_total",
+    "Admin LLM probe outcomes by provider and result",
+    ["provider", "result"],
+)
 logger = logging.getLogger("backend.http")
 
 # ── Storage layer ─────────────────────────────────────────────────────────────
@@ -158,3 +173,17 @@ def observe_ai_consult_budget_remaining(modality: str, stage: str, remaining_sec
 
 def set_ai_stage_inflight(stage: str, modality: str, value: int) -> None:
     AI_STAGE_INFLIGHT.labels(stage, modality).set(max(0, int(value)))
+
+
+def inc_tenant_quota_event(tenant_id: str, plan: str, modality: str, outcome: str) -> None:
+    TENANT_QUOTA_EVENTS.labels(tenant_id, plan, modality, outcome).inc()
+
+
+def set_tenant_quota_remaining(tenant_id: str, plan: str, modality: str, window: str, value: int) -> None:
+    TENANT_QUOTA_REMAINING.labels(tenant_id, plan, modality, window).set(max(0, int(value)))
+
+
+def inc_llm_probe_event(provider: str, result: str) -> None:
+    normalized_provider = (provider or "unknown").strip().lower() or "unknown"
+    normalized_result = (result or "error").strip().lower() or "error"
+    LLM_PROBE_EVENTS.labels(normalized_provider, normalized_result).inc()

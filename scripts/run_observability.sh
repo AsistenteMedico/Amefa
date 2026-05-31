@@ -9,6 +9,7 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 COMPOSE_FILE="$PROJECT_ROOT/docker-compose.observability.yml"
 CMD="${1:-up}"
 PROFILE="${2:-production}"
+ALERTMANAGER_CONFIG_FILE="${ALERTMANAGER_CONFIG_FILE:-./docs/observability/stack/alertmanager/alertmanager.yml}"
 
 case "$PROFILE" in
   production)
@@ -26,6 +27,11 @@ esac
 
 if [[ ! -f "$PROJECT_ROOT/${ALERT_RULES_FILE#./}" ]]; then
   echo "[ERROR] Alert rules file not found: $ALERT_RULES_FILE"
+  exit 1
+fi
+
+if [[ ! -f "$PROJECT_ROOT/${ALERTMANAGER_CONFIG_FILE#./}" ]]; then
+  echo "[ERROR] Alertmanager config file not found: $ALERTMANAGER_CONFIG_FILE"
   exit 1
 fi
 
@@ -48,7 +54,7 @@ run_observability_check() {
   "$CHECK_PYTHON" "$PROJECT_ROOT/scripts/check_observability.py"
 }
 
-echo "[run_observability] command=$CMD profile=$PROFILE rules=$ALERT_RULES_FILE"
+echo "[run_observability] command=$CMD profile=$PROFILE rules=$ALERT_RULES_FILE alertmanager_cfg=$ALERTMANAGER_CONFIG_FILE"
 
 progress_bar() {
   local current="$1"
@@ -90,7 +96,7 @@ print_stage() {
 
 case "$CMD" in
   up)
-    ALERT_RULES_FILE="$ALERT_RULES_FILE" docker compose -f "$COMPOSE_FILE" up -d
+    ALERT_RULES_FILE="$ALERT_RULES_FILE" ALERTMANAGER_CONFIG_FILE="$ALERTMANAGER_CONFIG_FILE" docker compose -f "$COMPOSE_FILE" up -d
     echo "[run_observability] Stack running:"
     echo "  - Prometheus:  http://localhost:9090"
     echo "  - Alertmanager: http://localhost:9093"
@@ -106,7 +112,7 @@ case "$CMD" in
     attempt=0
 
     print_stage "1/3" "levantando stack de observabilidad"
-    ALERT_RULES_FILE="$ALERT_RULES_FILE" docker compose -f "$COMPOSE_FILE" up -d
+    ALERT_RULES_FILE="$ALERT_RULES_FILE" ALERTMANAGER_CONFIG_FILE="$ALERTMANAGER_CONFIG_FILE" docker compose -f "$COMPOSE_FILE" up -d
 
     print_stage "2/3" "esperando servicios (timeout visible: ${max_wait}s, reintento: ${sleep_step}s)"
     echo "[run_observability] progresando hasta que Prometheus/Alertmanager/Grafana respondan"
@@ -138,13 +144,13 @@ case "$CMD" in
     echo "[run_observability] listo: stack levantado y validado"
     ;;
   down)
-    ALERT_RULES_FILE="$ALERT_RULES_FILE" docker compose -f "$COMPOSE_FILE" down
+    ALERT_RULES_FILE="$ALERT_RULES_FILE" ALERTMANAGER_CONFIG_FILE="$ALERTMANAGER_CONFIG_FILE" docker compose -f "$COMPOSE_FILE" down
     ;;
   logs)
-    ALERT_RULES_FILE="$ALERT_RULES_FILE" docker compose -f "$COMPOSE_FILE" logs -f
+    ALERT_RULES_FILE="$ALERT_RULES_FILE" ALERTMANAGER_CONFIG_FILE="$ALERTMANAGER_CONFIG_FILE" docker compose -f "$COMPOSE_FILE" logs -f
     ;;
   restart)
-    ALERT_RULES_FILE="$ALERT_RULES_FILE" docker compose -f "$COMPOSE_FILE" restart
+    ALERT_RULES_FILE="$ALERT_RULES_FILE" ALERTMANAGER_CONFIG_FILE="$ALERTMANAGER_CONFIG_FILE" docker compose -f "$COMPOSE_FILE" restart
     ;;
   *)
     echo "Usage: bash scripts/run_observability.sh [up|down|logs|restart|check|upcheck] [production|staging]"

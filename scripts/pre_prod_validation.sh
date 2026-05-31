@@ -58,7 +58,7 @@ CRITICAL_FILES=(
     "backend/Dockerfile"
     "backend/app/services/circuit_breaker_shared.py"
     "backend/app/services/llm_service.py"
-    "android_client/build.gradle.kts"
+    "android_app/package.json"
     ".env.example"
     "PRODUCTION_DEPLOYMENT.md"
 )
@@ -99,14 +99,14 @@ else
     log_fail ".env.example does not indicate STAGING as default"
 fi
 
-# === CHECK 5: Android Build ===
-log_info "Checking Android build artifacts..."
-if [ -f "android_client/app/build/outputs/apk/debug/app-debug.apk" ]; then
-    log_pass "Android debug APK exists (from recent build)"
-    APK_SIZE=$(du -h android_client/app/build/outputs/apk/debug/app-debug.apk | cut -f1)
-    log_info "APK size: $APK_SIZE"
+# === CHECK 5: android_app Build ===
+log_info "Checking android_app build artifacts..."
+if [ -f "android_app/dist/index.html" ]; then
+    log_pass "android_app dist exists (from recent build)"
+    DIST_SIZE=$(du -sh android_app/dist | cut -f1)
+    log_info "android_app dist size: $DIST_SIZE"
 else
-    log_fail "Android debug APK not found (expected after testDebugUnitTest assembleDebug)"
+    log_fail "android_app dist not found (expected after npm run build)"
 fi
 
 # === CHECK 6: Documentation ===

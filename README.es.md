@@ -21,7 +21,7 @@ AMEFA es una plataforma de consulta medica inteligente que conecta:
 ```
 ┌─────────────────┐         HTTPS/443         ┌────────────────┐
 │  ESP32-CAM      │ ──────────────────────────►│   Nginx 1.27   │
-│  Android App    │         (+JWT)             │  TLS termin.   │
+│  Android Web    │         (+JWT)             │  TLS termin.   │
 └─────────────────┘                            └────────┬───────┘
                                                         │ HTTP/8000
                                                         ▼
@@ -196,29 +196,25 @@ loop() {
 - Envía en header Authorization: Bearer {token}
 - Maneja 401 con reintento de auth
 
-### 3. Cliente Android (android_client/)
+### 3. Cliente Android web (android_app/)
 
 **Tech Stack:**
-- Kotlin + Jetpack Compose (UI)
-- Kotlin Coroutines (async)
-- Retrofit + OkHttp (HTTP + interceptores)
-- Media3 (grabacion de audio, TTS)
-- Paging 3 (carga de historial)
+- React + TypeScript + Vite
+- Servidor Express para proxy `/api/*` y hosting en produccion
+- Arquitectura backend-first: cliente -> backend -> API de Gemini
+- Entrega web/PWA para navegadores Android
 
-**Flujo de Consulta (ConsultViewModel → ConsultRepository):**
+**Flujo de consulta (`android_app/server.ts` -> backend):**
 
-1. MediaRecorder captura PCM 16-bit mono 16kHz
-2. Compresion: FLAC o AAC-LC depende de `AUDIO_CODEC`
-3. Base64.NO_WRAP (sin saltos de linea)
-4. POST /consult/audio con Authorization header
-5. Respuesta parsea `ConsultResult` (texto + audio URL)
-6. MediaPlayer reproduce audio TTS si disponible
+1. La UI movil envia consultas de imagen o texto al servidor Express local.
+2. El servidor obtiene token en `/auth/token`.
+3. El servidor reenvia la peticion a `/consult/image` o `/consult/text`.
+4. El backend ejecuta RAG + generacion de respuesta con Gemini.
+5. La UI muestra la respuesta medica y la accion recomendada.
 
-**Autenticacion:**
-- Token guardado en SharedPreferences (encrypted con Android Keystore)
-- Interceptor OkHttp inyecta Authorization header
-- Si 401: intenta refresh via POST /auth/token
-- TTL 900s monitoreado en background
+**Empaquetado nativo opcional:**
+- `scripts/build_android_native.bat` genera un APK debug nativo con Capacitor.
+- Salida principal: `releases/android/AMEFA-android_app-debug.apk`.
 
 ### 4. Stack de Observabilidad
 

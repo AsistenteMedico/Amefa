@@ -11,10 +11,10 @@ from starlette.responses import JSONResponse
 
 from backend.app.config import get_config
 from backend.app.models.schemas import TokenRequest, TokenResponse
-from backend.app.routers import audio, consult, health, image
+from backend.app.routers import audio, billing, consult, health, image, tenant_byok, tenant_features, tenant_plans
 from backend.app.logging_support.json_logger import configure_logging
 from backend.app.runtime.container import get_app_container
-from backend.observability.metrics import PrometheusMiddleware, metrics_response
+from backend.observability.metrics import PrometheusMiddleware, inc_llm_probe_event, metrics_response
 from backend.observability.tracing import configure_tracing
 from backend.app.services.ocr_service import preload_ocr_model
 from backend.app.services.stt_service import preload_stt_model
@@ -78,6 +78,12 @@ app.add_middleware(PrometheusMiddleware)
 
 @app.exception_handler(RateLimitExceeded)
 async def rate_limit_handler(_: Request, exc: RateLimitExceeded) -> JSONResponse:
+    try:
+        request_path = _.url.path
+    except Exception:
+        request_path = ""
+    if request_path == "/health/llm-probe":
+        inc_llm_probe_event("unknown", "rate_limited")
     return JSONResponse(status_code=429, content={"detail": str(exc.detail)})
 
 
@@ -122,6 +128,15 @@ secured_router = APIRouter()
 secured_router.include_router(audio.router)
 secured_router.include_router(image.router)
 secured_router.include_router(consult.router)
+secured_router.include_router(tenant_features.router)
+secured_router.include_router(tenant_plans.router)
+secured_router.include_router(tenant_byok.router)
+secured_router.include_router(billing.router)
+
+for route in secured_router.routes:
+    if getattr(route, "path", None) == "/health/llm-probe":
+        limiter.limit("10/minute")(route.endpoint)
+        break
 
 for route in health.router.routes:
     if getattr(route, "path", None) == "/health":

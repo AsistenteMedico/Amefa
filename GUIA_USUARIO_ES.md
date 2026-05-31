@@ -5,7 +5,7 @@ Si algo suena complicado, piensa en AMEFA como un sistema con 3 partes:
 
 - un servidor central que piensa y responde
 - un firmware para la placa ESP32 que captura audio, imagen y reproduce respuestas
-- una aplicacion Android para usar el sistema desde un telefono
+- un cliente web/PWA Android para usar el sistema desde un telefono
 
 Si quieres la version tecnica completa, consulta [README.es.md](README.es.md).
 
@@ -22,7 +22,7 @@ El flujo basico es este:
 2. El backend procesa la informacion.
 3. El sistema genera una respuesta de texto o audio.
 4. Si usas la placa ESP32, el altavoz puede reproducir la respuesta.
-5. Si usas la aplicacion Android, puedes ver el resultado en pantalla y oirlo.
+5. Si usas el cliente web Android, puedes ver el resultado en pantalla y oirlo.
 
 ## 2. Lo que necesitas antes de empezar
 
@@ -40,11 +40,11 @@ El flujo basico es este:
 - Visual Studio Code con PlatformIO, o PlatformIO CLI
 - La red Wi-Fi donde se conectara el dispositivo
 
-### Para usar la aplicacion Android
+### Para usar el cliente web Android
 
-- Un telefono Android
-- Android SDK y Java 17 si quieres compilar el APK
-- Cable USB o ADB para instalar la aplicacion en el telefono
+- Un telefono Android con navegador moderno
+- Node.js 22+ si quieres ejecutar o compilar el cliente localmente
+- Acceso desde el telefono a la URL del backend en la misma red
 
 ## 3. Instalacion del backend
 
@@ -176,68 +176,79 @@ Cuando la placa arranca correctamente, normalmente hace esto:
 - la consola muestra mensajes de conexion correcta
 - el backend recibe consultas desde la placa
 
-## 6. Instalacion del APK Android
+## 6. Uso del cliente web Android
 
-La aplicacion Android sirve para usar AMEFA desde un telefono.
+El cliente movil principal ahora es `android_app`, una web/PWA servida con Node.js.
 
-### Paso 1: preparar el entorno
+### Paso 1: generar el paquete del cliente
 
-En Windows, la forma mas facil es usar el script automatico:
-
-```text
-scripts\setup_android_tools.bat
-```
-
-Ese script ayuda a preparar Java, Android SDK y las herramientas necesarias.
-
-### Paso 2: construir el APK
-
-Cuando el entorno esta listo, compila la aplicacion:
+En Windows, la forma mas facil es:
 
 ```text
-scripts\build_android_apk.bat
+scripts\build_android_app.bat
 ```
 
 En Linux o macOS usa:
 
 ```bash
-bash scripts/build_android_apk.sh
+bash scripts/build_android_app.sh
 ```
 
-### Paso 3: localizar el APK generado
+### Paso 2: localizar el paquete generado
 
-El archivo suele quedar en:
+El build deja el cliente en:
 
 ```text
-android_client/app/build/outputs/apk/debug/app-debug.apk
-releases/android/AMEFA-android-debug.apk
+releases/android/android_app-dist/
+releases/android/AMEFA-android_app-dist.zip
 ```
 
-### Paso 4: instalarlo en el telefono
+### Paso 3: arrancar el servidor del cliente
 
-Tienes dos formas simples:
+Desde la carpeta generada:
 
-#### Opcion A: copiar el archivo al telefono
+```text
+cd releases\android\android_app-dist
+set BACKEND_BASE_URL=https://tu-backend
+node server.cjs
+```
 
-1. Conecta el telefono por USB.
-2. Copia el APK al almacenamiento del telefono.
-3. Abre el archivo desde la app de archivos.
-4. Acepta la instalacion.
-
-#### Opcion B: usar ADB
+En Linux o macOS:
 
 ```bash
-adb install android_client/app/build/outputs/apk/debug/app-debug.apk
+cd releases/android/android_app-dist
+BACKEND_BASE_URL=https://tu-backend node server.cjs
 ```
 
-### Paso 5: configurar la direccion del backend en la app
+### Paso 4: abrirlo en el telefono
 
-Al abrir la aplicacion:
+1. Conecta el telefono a la misma red que la maquina donde corre el cliente.
+2. Abre `http://IP-DE-TU-PC:3000` en el navegador del telefono.
+3. Si el navegador lo ofrece, instalalo como app web/PWA.
+4. Verifica que el cliente responde a traves del backend.
 
-1. Entra en Ajustes.
-2. Escribe la IP o dominio del backend.
-3. Guarda los cambios.
-4. Verifica que la app puede conectarse.
+### Paso 5: configurar la direccion del backend
+
+Antes de arrancar el servidor del cliente:
+
+1. Define `BACKEND_BASE_URL` con la IP o dominio del backend.
+2. Comprueba que el backend responde en `/health` desde esa red.
+3. Arranca `node server.cjs`.
+4. Abre el cliente desde el navegador del telefono.
+
+### Opcional: generar APK nativo Android
+
+Si prefieres instalar un APK en lugar de usar navegador/PWA:
+
+```text
+scripts\build_android_native.bat
+```
+
+El APK debug resultante queda en:
+
+```text
+releases/android/AMEFA-android_app-debug.apk
+```
 
 ## 7. Como usar AMEFA en el dia a dia
 
@@ -254,11 +265,11 @@ Al abrir la aplicacion:
 3. Habla cerca del microfono o activa la captura.
 4. Espera la respuesta en audio o por LED, segun la configuracion.
 
-### Si usas Android
+### Si usas Android/web movil
 
-1. Abre la app.
-2. Revisa que el backend este configurado.
-3. Pulsa la funcion de audio o imagen.
+1. Abre el cliente `android_app` en el navegador o webview.
+2. Revisa que `BACKEND_BASE_URL` este configurado.
+3. Pulsa la funcion de imagen o chat.
 4. Lee la respuesta o escuchala.
 
 ## 8. Problemas comunes y solucion sencilla
@@ -275,13 +286,14 @@ Al abrir la aplicacion:
 - Comprueba que la red sea de 2.4 GHz si tu placa lo necesita.
 - Acerca la placa al router para descartar mala senal.
 
-### La app Android no se instala
+### El cliente no abre o no carga
 
-- Confirma que el APK se genero correctamente.
-- Activa la instalacion desde fuentes desconocidas si Android lo pide.
-- Revisa que el telefono tenga espacio libre.
+- Confirma que `releases/android/android_app-dist` se genero correctamente.
+- Comprueba que `node server.cjs` sigue activo en la maquina que sirve el cliente.
+- Verifica que abriste la URL correcta en el telefono.
+- Revisa que el backend sea accesible desde esa red.
 
-### La app abre pero no conecta
+### El cliente web Android abre pero no conecta
 
 - Verifica la IP del backend.
 - Asegurate de que el telefono y el backend esten en la misma red.
@@ -300,7 +312,7 @@ Si quieres entender el sistema con mas detalle, consulta estos documentos:
 - [README.es.md](README.es.md) - documentacion tecnica principal en español
 - [SETUP.md](SETUP.md) - guia de instalacion y configuracion paso a paso
 - [BACKEND_GUIDE.md](BACKEND_GUIDE.md) - guia tecnica del backend
-- [android_client/README.md](android_client/README.md) - guia tecnica del cliente Android
+- [android_app/README.md](android_app/README.md) - guia tecnica del cliente principal
 - [docs/arquitectura.md](docs/arquitectura.md) - arquitectura del sistema actual
 
 ## 10. Ruta recomendada para principiantes
@@ -311,14 +323,28 @@ Si nunca has usado el proyecto, sigue este orden:
 2. Instala y enciende el backend.
 3. Comprueba que `/health` responde.
 4. Compila y sube el firmware si vas a usar ESP32.
-5. Genera e instala el APK si vas a usar Android.
+5. Genera y arranca el cliente web `android_app` si vas a usar Android.
 6. Revisa los documentos tecnicos solo si necesitas detalles avanzados.
+
+### Ruta GO/NO-GO en un comando (operador)
+
+Si ya tienes el stack levantado y quieres validar estado tecnico y estado formal de release:
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File scripts\go_no_go_route.ps1 -BackendUrl https://localhost
+```
+
+Interpretacion rapida:
+
+- Si termina en `Resultado final: GO`, puedes continuar con gate manual de release.
+- Si termina en `NO-GO formal (tecnico OK, politica/release pendiente)`, el sistema funciona pero falta cerrar politica de release (por ejemplo `git status` limpio).
+- Si termina en `NO-GO`, hay fallos tecnicos reales que debes corregir antes de desplegar.
 
 ## 11. Resumen rapido
 
 - El backend es el cerebro.
 - El firmware ESP32 captura y reproduce.
-- El APK Android te permite usar el sistema desde el telefono.
+- El cliente web Android te permite usar el sistema desde el telefono.
 - Si algo falla, primero revisa backend, luego Wi-Fi, luego la aplicacion.
 
 Si quieres, puedo convertir esta guia en una version mas visual, con capturas, un indice numerado y una seccion de "primer arranque" aun mas guiada.

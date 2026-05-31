@@ -7,9 +7,20 @@ route:
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 2h
+  routes:
+    - matchers:
+        - severity = critical
+      receiver: backend-critical
+      continue: false
+    - matchers:
+        - severity = warning
+      receiver: backend-warning
+      continue: false
 
 receivers:
   - name: default-log
+  - name: backend-warning
+  - name: backend-critical
 
 inhibit_rules:
   - source_matchers:

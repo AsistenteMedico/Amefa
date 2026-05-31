@@ -21,6 +21,25 @@ Si eres principiante, empieza por [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUC
 - [x] Failover Redis HA validado en vivo con trafico real del backend.
 - [ ] **SIGUIENTE:** Ejecutar `release_readiness` sobre el stack publicado y completar el gate manual.
 
+Validacion tecnica rapida en entorno de desarrollo (sin bloqueos de politica Git):
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File scripts/release_readiness_dev.ps1 -Mode quick -CheckObservability
+```
+
+Nota: para decision de release de produccion usar siempre `scripts/release_readiness.ps1` sin `-SkipGitReadiness`.
+
+Interpretacion de decision automatica:
+- `AUTO_GO_DEV_ONLY`: validacion tecnica local (no habilita produccion).
+- `AUTO_GO`: gate automatizado estricto apto para continuar con gate manual de release.
+- `AUTO_NO_GO`: existen fallos obligatorios.
+
+Si falla `Git status limpio`, listar bloqueadores exactos con:
+
+```powershell
+git status --porcelain
+```
+
 ---
 
 ### 0.2 Preparación de Staging (DevOps)
@@ -60,12 +79,19 @@ Si eres principiante, empieza por [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUC
    image: ameba-backend:staging-73c80ff
    
    # Verificar que variables de STAGING están en .env.staging:
-   AI_LLM_PROVIDER=ollama
-   AI_LLM_BASE_URL=http://ollama:11434
+   AI_LLM_PROVIDER=gemini
+   AI_LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+   AI_LLM_API_KEY=<tu_clave_gemini>
    REDIS_SENTINEL_MASTER_NAME=ameba-redis
    REDIS_SENTINEL_NODES=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379
    REDIS_SENTINEL_DB=0
    ```
+
+   Seguridad de secretos en produccion:
+   - Definir `AI_LLM_API_KEY` solo en secret manager/variables de entorno del servidor.
+   - Nunca enviar la API key desde cliente web/mobile.
+   - Nunca imprimir API keys en logs o respuestas HTTP.
+   - Rotar la clave inmediatamente si se expone.
 
 5. **Deploy en staging:**
    ```bash
@@ -78,6 +104,13 @@ Si eres principiante, empieza por [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUC
    sleep 10
    curl -k https://localhost/health
    # Respuesta esperada: {"status": "ok"}
+
+    # Probe LLM seguro (requiere JWT admin, no expone secretos):
+    curl -k https://localhost/health/llm-probe \
+       -H "Authorization: Bearer <admin_jwt>" \
+       -H "Content-Type: application/json" \
+       -d '{"prompt":"Prueba breve de conectividad"}'
+    # Respuesta esperada: status=ok con answer_excerpt/provider/model/confidence
    ```
 
 6. **Verificar logs:**
@@ -140,44 +173,39 @@ docker logs <backend-id> -f | grep -i "circuit breaker"
 
 ---
 
-### 0.4 Validación Android (Staging)
+### 0.4 Validación Cliente (`android_app`) en Staging
 
-**Test Manual en Emulador/Device:**
+**Validación base del cliente principal web/PWA:**
 
-1. **Compilar APK Release:**
+1. **Compilar cliente:**
    ```bash
-   cd android_client
-   ./gradlew bundleRelease  # o assembleRelease si no tienes keystore
-   # Output: app/build/outputs/apk/release/app-release.apk
+   cd android_app
+   npm ci
+   npm run lint
+   npm run build
+   # Output: dist/
    ```
 
-2. **Instalar:**
+2. **Ejecutar servidor local del cliente apuntando al backend staging:**
    ```bash
-   adb install -r app/build/outputs/apk/release/app-release.apk
+   BACKEND_BASE_URL=https://tu-staging.example.com npm run dev
    ```
 
 3. **Test Cases (5-10 min):**
 
-   **Case 1: Audio Consult**
-   - Abrir app.
-   - Settings: Host=staging.backend (IP/DNS), Port=8000, HTTPS=false.
-   - Volver a main screen.
-   - Presionar "Grabar" → 4 seg → enviar.
-   - Verificar: respuesta de texto aparece en <3s.
-   - Verificar: sin crashes en logcat.
+   **Case 1: Prospecto/imagen**
+   - Abrir `android_app` en navegador o webview móvil.
+   - Verificar que `BACKEND_BASE_URL` apunta al staging.
+   - Subir una imagen y formular la consulta.
+   - Verificar: respuesta llega desde backend sin errores 4xx/5xx.
 
-   **Case 2: Image Consult**
-   - Settings: mismo config.
-   - Presionar "Select Image" → elegir foto de galería.
-   - Escribir pregunta.
-   - Presionar Submit.
-   - Verificar: respuesta aparece, imagen se comprimió (< 500KB).
-   - Verificar: sin crashes.
+   **Case 2: Chat médico**
+   - Enviar una consulta textual.
+   - Verificar: respuesta llega a través del backend (`/consult/text`).
 
-   **Case 3: TTS Playback (opcional)**
-   - Si TTS está habilitado en backend y audio_available=true en respuesta:
-   - Presionar botón play de audio.
-   - Escuchar respuesta de voz.
+   **Case 3: Chat psicoemocional**
+   - Enviar una consulta con contexto de estado de ánimo.
+   - Verificar: respuesta llega desde backend y queda registrada en historial.
    - Verificar: sin crashes en reproductor.
 
 4. **Logcat Check:**

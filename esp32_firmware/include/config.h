@@ -9,6 +9,7 @@
 #define BACKEND_IMAGE_PATH    "/image"
 #define BACKEND_HEALTH_PATH   "/health"
 #define BACKEND_CONSULT_AUDIO "/consult/audio"
+#define BACKEND_CONSULT_TEXT  "/consult/text"
 #define BACKEND_CONSULT_TTS   "/consult/%s/tts"   // sprintf: consult_id
 
 // ─── JWT ──────────────────────────────────────────────────────────────────────

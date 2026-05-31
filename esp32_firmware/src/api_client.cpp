@@ -254,6 +254,52 @@ ConsultResult ApiClient::postConsultAudio(const char* deviceId,
     return result;
 }
 
+ConsultResult ApiClient::postConsultText(const char* deviceId,
+                                         uint32_t    timestamp,
+                                         const char* language,
+                                         const char* queryType,
+                                         const char* text,
+                                         const char* contextHint) {
+    ConsultResult result;
+    if (!text || text[0] == '\0') {
+        LOGE("postConsultText: empty text");
+        return result;
+    }
+
+    JsonDocument doc;
+    doc["device_id"]  = deviceId;
+    doc["timestamp"]  = timestamp;
+    doc["language"]   = language;
+    doc["query_type"] = queryType;
+    doc["text"]       = text;
+    if (contextHint && contextHint[0] != '\0') {
+        doc["context_hint"] = contextHint;
+    }
+
+    String body;
+    serializeJson(doc, body);
+
+    String response;
+    int code = _postJson(BACKEND_CONSULT_TEXT, body, response, CONSULT_HTTP_TIMEOUT_MS);
+    result.http_code = code;
+
+    if (code == 200) {
+        JsonDocument resp;
+        if (!deserializeJson(resp, response)) {
+            strlcpy(result.consult_id,         resp["consult_id"]         | "", sizeof(result.consult_id));
+            strlcpy(result.urgency_level,      resp["urgency_level"]      | "normal", sizeof(result.urgency_level));
+            strlcpy(result.response_text,      resp["response_text"]      | "", sizeof(result.response_text));
+            strlcpy(result.recommended_action, resp["recommended_action"] | "", sizeof(result.recommended_action));
+            result.ai_confidence = resp["ai_confidence"] | 0.0f;
+            result.ok = true;
+            LOGI("Text consult OK. id=%s urgency=%s", result.consult_id, result.urgency_level);
+        }
+    } else {
+        LOGE("postConsultText HTTP %d", code);
+    }
+    return result;
+}
+
 // ─── getTTSAudio ──────────────────────────────────────────────────────────────
 int ApiClient::_getBinary(const char* path, uint8_t** dataOut, size_t* lenOut,
                            uint32_t timeoutMs) {

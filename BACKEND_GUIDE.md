@@ -118,9 +118,21 @@ The `.env` file (created automatically) contains all backend settings:
 Edit `.env` and set to `true`:
 ```env
 AI_LLM_ENABLED=true
+AI_LLM_PROVIDER=gemini
+AI_LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+AI_LLM_API_KEY=<tu_clave_gemini>
+AI_LLM_MODEL=gemini-2.0-flash
 AI_TTS_ENABLED=true
 AI_STT_ENABLED=true
 ```
+
+Buenas practicas de seguridad para Gemini:
+- Nunca enviar `AI_LLM_API_KEY` desde la app cliente.
+- Guardar la clave solo en variables de entorno del backend o gestor de secretos.
+- No registrar claves en logs ni pegarlas en tickets/chat.
+- Si una clave se expone, rotarla inmediatamente.
+
+Nota: `ollama` sigue disponible como fallback legado, pero la ruta principal de esta migracion usa Gemini nativo desde el backend.
 
 Then restart:
 ```powershell
@@ -132,6 +144,23 @@ start.bat
 
 ### Healthy Backend Looks Like:
 ```
+
+### Admin LLM Probe (seguro)
+
+Para validar conectividad real con el proveedor LLM sin exponer secretos al cliente:
+
+```bash
+curl -k https://localhost/health/llm-probe \
+  -H "Authorization: Bearer <admin_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{"prompt":"Prueba breve de conectividad"}'
+```
+
+Este endpoint:
+- Requiere rol `admin`.
+- Usa la configuracion LLM del servidor.
+- Devuelve solo respuesta sanitizada (`answer_excerpt`, `confidence`, `provider`, `model`).
+- Nunca devuelve API keys.
 backend-1  | INFO:     Uvicorn running on http://0.0.0.0:8000
 backend-1  | INFO:     Started server process [1]
 backend-1  | INFO:     Application startup complete.
@@ -152,11 +181,11 @@ backend-1  | {"timestamp": "...", "level": "INFO", "message": "request_processed
 **Logs show "Out of memory":**
 - Increase Docker Desktop memory in Settings > Resources
 
-## Integration with Android App
+## Integration with Android Client
 
-1. Android app connects to backend at: `http://10.0.2.2:8000` (default)
-2. You can change this in the **Settings** screen (no code editing needed)
-3. Backend responds with audio/text medical recommendations
+1. `android_app` conecta primero a su `server.ts` y este al backend Ameba mediante `BACKEND_BASE_URL`.
+2. Configura `BACKEND_BASE_URL=https://tu-backend` antes de ejecutar `npm run dev` o `npm run build`.
+3. El backend responde con consultas medicas estructuradas y el cliente las adapta a la UI.
 
 ## Production Deployment
 

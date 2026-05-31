@@ -40,3 +40,16 @@ def ensure_device_access(token: dict[str, Any], device_id: str) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Device access forbidden",
         )
+
+
+def ensure_tenant_access(token: dict[str, Any], tenant_id: str) -> None:
+    if str(token.get("role", "user")).strip().lower() == "admin":
+        return
+
+    normalized_tenant_id = tenant_id.strip().lower()
+    normalized_token_tenant_id = str(token.get("tenant_id") or "").strip().lower()
+    if normalized_tenant_id != normalized_token_tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tenant access forbidden",
+        )

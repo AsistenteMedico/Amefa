@@ -3,6 +3,7 @@ param(
     [string]$Mode = "full",
     [string]$BackendUrl = "https://localhost",
     [string]$OutputDir = "releases/validation",
+    [switch]$SkipGitReadiness,
     [switch]$RequireRedisAuth,
     [switch]$SkipBackend,
     [switch]$SkipAndroid,
@@ -270,32 +271,42 @@ else {
     Add-Result -Name "Python disponible" -Status "PASS" -Details "Usando: $pythonCmd"
 }
 
-# Git readiness
-Invoke-Step -Name "Git status limpio" -Action {
-    $status = git status --porcelain
-    if ($status) {
-        throw "Working tree no limpio"
-    }
+if ($SkipGitReadiness) {
+    Add-Result -Name "Git status limpio" -Status "WARN" -Details "Omitido por parametro -SkipGitReadiness" -Mandatory:$false
+    Add-Result -Name "Rama en main" -Status "WARN" -Details "Omitido por parametro -SkipGitReadiness" -Mandatory:$false
+    Add-Result -Name "Sync con origin/main" -Status "WARN" -Details "Omitido por parametro -SkipGitReadiness" -Mandatory:$false
 }
-
-Invoke-Step -Name "Rama en main" -Action {
-    $branch = (git rev-parse --abbrev-ref HEAD).Trim()
-    if ($branch -ne "main") {
-        throw "Rama actual: $branch"
+else {
+    # Git readiness
+    Invoke-Step -Name "Git status limpio" -Action {
+        $status = git status --porcelain
+        if ($status) {
+            $lines = @($status | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            $count = $lines.Count
+            $sample = ($lines | Select-Object -First 10) -join "; "
+            throw "Working tree no limpio (items=$count). Ejemplo: $sample"
+        }
     }
-}
 
-Invoke-Step -Name "Sync con origin/main" -Action {
-    git fetch origin | Out-Null
-    $aheadBehindRaw = (git rev-list --left-right --count origin/main...HEAD).Trim()
-    $aheadBehind = $aheadBehindRaw -split "\s+"
-    if ($aheadBehind.Count -lt 2) {
-        throw "No se pudo interpretar rev-list: '$aheadBehindRaw'"
+    Invoke-Step -Name "Rama en main" -Action {
+        $branch = (git rev-parse --abbrev-ref HEAD).Trim()
+        if ($branch -ne "main") {
+            throw "Rama actual: $branch"
+        }
     }
-    $behind = [int]$aheadBehind[0]
-    $ahead = [int]$aheadBehind[1]
-    if ($behind -ne 0 -or $ahead -ne 0) {
-        throw "Diferencia detectada (behind=$behind, ahead=$ahead)"
+
+    Invoke-Step -Name "Sync con origin/main" -Action {
+        git fetch origin | Out-Null
+        $aheadBehindRaw = (git rev-list --left-right --count origin/main...HEAD).Trim()
+        $aheadBehind = $aheadBehindRaw -split "\s+"
+        if ($aheadBehind.Count -lt 2) {
+            throw "No se pudo interpretar rev-list: '$aheadBehindRaw'"
+        }
+        $behind = [int]$aheadBehind[0]
+        $ahead = [int]$aheadBehind[1]
+        if ($behind -ne 0 -or $ahead -ne 0) {
+            throw "Diferencia detectada (behind=$behind, ahead=$ahead)"
+        }
     }
 }
 
@@ -338,11 +349,20 @@ else {
 }
 
 if (-not $SkipAndroid) {
-    Invoke-Step -Name "Android unit tests + assembleDebug" -Action {
-        Push-Location android_client
+    Invoke-Step -Name "android_app lint + build" -Action {
+        Push-Location android_app
         try {
-            .\gradlew.bat testDebugUnitTest assembleDebug
-            Assert-LastExitCode -Context "Android unit tests + assembleDebug"
+            if (Test-Path 'package-lock.json') {
+                npm.cmd ci
+            }
+            else {
+                npm.cmd install
+            }
+            Assert-LastExitCode -Context "android_app dependencies"
+            npm.cmd run lint
+            Assert-LastExitCode -Context "android_app lint"
+            npm.cmd run build
+            Assert-LastExitCode -Context "android_app build"
         }
         finally {
             Pop-Location
@@ -398,7 +418,17 @@ catch {
 }
 
 $mandatoryFailures = @($script:results | Where-Object { $_.Mandatory -and $_.Status -eq "FAIL" }).Count
-$autoDecision = if ($mandatoryFailures -eq 0) { "AUTO_GO" } else { "AUTO_NO_GO" }
+if ($mandatoryFailures -eq 0) {
+    if ($SkipGitReadiness) {
+        $autoDecision = "AUTO_GO_DEV_ONLY"
+    }
+    else {
+        $autoDecision = "AUTO_GO"
+    }
+}
+else {
+    $autoDecision = "AUTO_NO_GO"
+}
 
 $summary = @()
 $summary += "# Release Readiness Report ($runId)"
@@ -406,8 +436,12 @@ $summary += ""
 $summary += "- Fecha: $(Get-Date -Format s)"
 $summary += "- Modo: $Mode"
 $summary += "- BackendUrl: $BackendUrl"
+$summary += "- SkipGitReadiness: $($SkipGitReadiness.IsPresent)"
 $summary += "- Resultado automatico: **$autoDecision**"
 $summary += "- Nota: la decision final de release requiere completar gate manual y seguimiento 24h."
+if ($SkipGitReadiness) {
+    $summary += "- Advertencia: resultado de validacion tecnica local; no habilita despliegue de produccion."
+}
 $summary += ""
 $summary += "## Resultados"
 $summary += ""
@@ -437,7 +471,11 @@ Write-Host "Reporte: $summaryPath" -ForegroundColor Cyan
 Write-Host "Gate manual: $manualGatePath" -ForegroundColor Cyan
 Write-Host "Post-release 24h: $postReleasePath" -ForegroundColor Cyan
 
-if ($autoDecision -eq "AUTO_GO") {
+if ($SkipGitReadiness) {
+    Write-Host "Aviso: modo local/dev activo; no usar este resultado como gate de produccion." -ForegroundColor Yellow
+}
+
+if ($autoDecision -eq "AUTO_GO" -or $autoDecision -eq "AUTO_GO_DEV_ONLY") {
     exit 0
 }
 exit 1

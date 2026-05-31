@@ -15,8 +15,10 @@ services:
       # To enable easyocr/paddleocr you must rebuild the image including
       # backend/requirements-optional.txt and set AI_OCR_ENGINE accordingly.
       AI_OCR_ENGINE: tesseract
-      AI_LLM_PROVIDER: ollama
-      AI_LLM_BASE_URL: http://ollama:11434
+      AI_LLM_PROVIDER: gemini
+      AI_LLM_BASE_URL: https://generativelanguage.googleapis.com/v1beta
+      AI_LLM_MODEL: ${AI_LLM_MODEL:-gemini-2.0-flash}
+      AI_LLM_API_KEY: ${AI_LLM_API_KEY:-}
       STORAGE_BACKEND: redis
       REDIS_URL: redis://redis-master:6379/0
       REDIS_SENTINEL_MASTER_NAME: ${REDIS_SENTINEL_MASTER_NAME:-ameba-redis}
@@ -61,6 +63,7 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
@@ -71,6 +74,12 @@ services:
     command: >
       /bin/sh -c "
       apk add --no-cache openssl >/dev/null 2>&1;
+      for i in $$(seq 1 60); do
+        if nslookup backend >/dev/null 2>&1; then
+          break;
+        fi;
+        sleep 1;
+      done;
       if [ ! -f /etc/nginx/certs/fullchain.pem ] || [ ! -f /etc/nginx/certs/privkey.pem ]; then
         mkdir -p /etc/nginx/certs;
         openssl req -x509 -nodes -newkey rsa:2048 -days 7 -keyout /etc/nginx/certs/privkey.pem -out /etc/nginx/certs/fullchain.pem -subj '/CN=localhost';

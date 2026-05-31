@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -122,6 +123,17 @@ def check_alertmanager(result: CheckResult, alertmanager_url: str, timeout: floa
         status_doc = _get_json(status_url, timeout=timeout)
         version = status_doc.get("versionInfo", {}).get("version", "unknown")
         result.ok(f"Alertmanager status API reachable (version={version})")
+
+        original_config = str(status_doc.get("config", {}).get("original") or "")
+        has_warning_receiver = re.search(r"-\s+name:\s+backend-warning\b", original_config) is not None
+        has_critical_receiver = re.search(r"-\s+name:\s+backend-critical\b", original_config) is not None
+        has_warning_route = re.search(r"severity\s*=\s*\"?warning\"?", original_config) is not None
+        has_critical_route = re.search(r"severity\s*=\s*\"?critical\"?", original_config) is not None
+
+        if has_warning_receiver and has_critical_receiver and has_warning_route and has_critical_route:
+            result.ok("Alertmanager severity routing loaded (backend-warning/backend-critical)")
+        else:
+            result.fail("Alertmanager severity routing missing expected warning/critical receivers or routes")
     except (RuntimeError, urllib.error.URLError, TimeoutError, OSError) as exc:
         result.fail(f"Alertmanager status API check failed: {exc}")
 

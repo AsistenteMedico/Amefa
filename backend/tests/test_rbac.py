@@ -46,6 +46,7 @@ def test_auth_token_scopes_user_to_subject_device(client, monkeypatch) -> None:
     payload = decode_token(response.json()["access_token"])
     assert payload["role"] == "user"
     assert payload["device_id"] == "device-scope-001"
+    assert payload["tenant_id"] == "device-scope-001"
 
 
 def test_legacy_token_without_role_claim_defaults_to_user(client, monkeypatch) -> None:
@@ -55,6 +56,11 @@ def test_legacy_token_without_role_claim_defaults_to_user(client, monkeypatch) -
     metrics = client.get("/metrics", headers={"Authorization": f"Bearer {token}"})
 
     assert metrics.status_code == 403
+
+
+def test_admin_token_uses_global_tenant_default() -> None:
+    payload = decode_token(create_access_token("ops-admin", role="admin"))
+    assert payload["tenant_id"] == "global"
 
 
 def test_user_cannot_submit_audio_for_another_device(client, make_auth_headers) -> None:
@@ -88,4 +94,22 @@ def test_user_can_only_fetch_own_consult(client, make_auth_headers, override_fre
 
     intruder_fetch = client.get(f"/consult/{consult_id}", headers=intruder_headers)
     assert intruder_fetch.status_code == 403
-    assert intruder_fetch.json()["detail"] == "Device access forbidden"
+    assert intruder_fetch.json()["detail"] == "Tenant access forbidden"
+
+
+def test_user_cannot_fetch_consult_from_other_tenant_with_same_device(
+    client,
+    make_auth_headers,
+    override_fresh_storage_container,
+) -> None:
+    override_fresh_storage_container()
+    owner_headers = make_auth_headers("device-owner", role="user", tenant_id="tenant-a")
+    cross_tenant_headers = make_auth_headers("device-owner", role="user", tenant_id="tenant-b")
+
+    created = client.post("/consult/audio", json=_consult_audio_payload("device-owner"), headers=owner_headers)
+    assert created.status_code == 200
+    consult_id = created.json()["consult_id"]
+
+    forbidden_fetch = client.get(f"/consult/{consult_id}", headers=cross_tenant_headers)
+    assert forbidden_fetch.status_code == 403
+    assert forbidden_fetch.json()["detail"] == "Tenant access forbidden"

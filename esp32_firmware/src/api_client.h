@@ -63,6 +63,14 @@ public:
                                    const uint8_t* pcmData,
                                    size_t      pcmLen);
 
+    // POST /consult/text — consulta textual directa al backend clínico.
+    ConsultResult postConsultText(const char* deviceId,
+                                  uint32_t    timestamp,
+                                  const char* language,
+                                  const char* queryType,
+                                  const char* text,
+                                  const char* contextHint = nullptr);
+
     // GET /consult/{consult_id}/tts — obtiene audio WAV de la respuesta clínica.
     // TtsResult.data debe liberarse con free() cuando ya no se necesite.
     TtsResult getTTSAudio(const char* consultId);

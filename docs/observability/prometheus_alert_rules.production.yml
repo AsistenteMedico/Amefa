@@ -80,3 +80,47 @@ groups:
         annotations:
           summary: "[prod] OCR fallback miss rate high"
           description: "Fallback miss ratio is {{ $value }} for to_engine={{ $labels.to_engine }}."
+
+      - alert: AmefaLLMProbeErrorSpikeWarning
+        expr: sum by (provider) (increase(llm_probe_events_total{result="error"}[10m])) >= 3
+        for: 5m
+        labels:
+          severity: warning
+          env: production
+          team: backend
+        annotations:
+          summary: "[prod] LLM probe error spike"
+          description: "LLM probe errors increased for provider={{ $labels.provider }} (value={{ $value }} in 10m)."
+
+      - alert: AmefaLLMProbeErrorSpikeCritical
+        expr: sum by (provider) (increase(llm_probe_events_total{result="error"}[10m])) >= 8
+        for: 3m
+        labels:
+          severity: critical
+          env: production
+          team: backend
+        annotations:
+          summary: "[prod] LLM probe error spike critical"
+          description: "LLM probe errors reached critical threshold for provider={{ $labels.provider }} (value={{ $value }} in 10m)."
+
+      - alert: AmefaLLMProbeRateLimitedSpike
+        expr: sum(increase(llm_probe_events_total{result="rate_limited"}[10m])) >= 10
+        for: 5m
+        labels:
+          severity: warning
+          env: production
+          team: backend
+        annotations:
+          summary: "[prod] LLM probe rate-limited spike"
+          description: "LLM probe rate-limited events increased (value={{ $value }} in 10m)."
+
+      - alert: AmefaLLMProbeMissingKeyDetected
+        expr: sum by (provider) (increase(llm_probe_events_total{result="missing_key"}[10m])) >= 1
+        for: 2m
+        labels:
+          severity: warning
+          env: production
+          team: backend
+        annotations:
+          summary: "[prod] LLM probe missing key detected"
+          description: "Missing LLM API key detected by probe for provider={{ $labels.provider }}."

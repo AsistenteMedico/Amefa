@@ -5,6 +5,7 @@ import pytest
 from PIL import Image
 
 from backend.app.services import consult_service
+from backend.app.routers import consult as consult_router
 
 
 @pytest.fixture(autouse=True)
@@ -38,8 +39,24 @@ def _image_payload() -> dict:
     }
 
 
+def _text_payload() -> dict:
+    return {
+        "device_id": "device-123",
+        "timestamp": 1700000000,
+        "language": "es",
+        "query_type": "general",
+        "text": "Tengo dolor de cabeza y algo de fiebre desde ayer",
+        "context_hint": "Paciente sin alergias conocidas",
+    }
+
+
 def test_consult_audio_requires_jwt(client) -> None:
     response = client.post("/consult/audio", json=_audio_payload())
+    assert response.status_code == 401
+
+
+def test_consult_text_requires_jwt(client) -> None:
+    response = client.post("/consult/text", json=_text_payload())
     assert response.status_code == 401
 
 
@@ -85,6 +102,21 @@ def test_consult_image_success_and_citations(client, auth_headers) -> None:
     assert "Paracetamol" in data["ocr_text"]
     assert any("DailyMed" in item for item in data["citations"])
     assert "clinical_summary" in data["structured_response"]
+
+
+def test_consult_text_success(client, auth_headers) -> None:
+    response = client.post("/consult/text", json=_text_payload(), headers=auth_headers)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "completed"
+    assert data["modality"] == "text"
+    assert data["query_type"] == "general"
+    assert data["consult_id"]
+    assert data["transcript"] == _text_payload()["text"]
+    assert data["ocr_text"] == _text_payload()["context_hint"]
+    assert data["response_text"]
+    assert data["structured_response"]["patient_friendly_answer"]
 
 
 def test_consult_get_by_id(client, auth_headers) -> None:
@@ -274,6 +306,25 @@ def test_consult_audio_records_stage_latency_metrics(
     assert ("audio", "stt") in stages
     assert ("audio", "rag") in stages
     assert ("audio", "llm") in stages
+
+
+def test_consult_sync_text_rejected_when_quota_exceeded(client, auth_headers, monkeypatch) -> None:
+    monkeypatch.setattr(
+        consult_router,
+        "check_and_consume_tenant_quota",
+        lambda *_args, **_kwargs: {
+            "allowed": False,
+            "plan": "free",
+            "remaining_minute": 0,
+            "remaining_day": 0,
+            "per_minute_limit": 120,
+            "per_day_limit": 5000,
+        },
+    )
+
+    response = client.post("/consult/text", json=_text_payload(), headers=auth_headers)
+    assert response.status_code == 429
+    assert "Tenant quota exceeded" in response.json()["detail"]
 
 
 def test_consult_audio_records_input_metrics(client, auth_headers, monkeypatch: pytest.MonkeyPatch) -> None:

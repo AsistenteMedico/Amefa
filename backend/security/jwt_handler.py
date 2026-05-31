@@ -7,6 +7,7 @@ from jose import JWTError, jwt
 
 ALGORITHM = "HS256"
 _ALLOWED_ROLES = frozenset({"user", "admin"})
+_DEFAULT_ADMIN_TENANT = "global"
 
 
 def _current_secret() -> str:
@@ -49,18 +50,43 @@ def _normalize_device_id(device_id: str | None) -> str | None:
     return normalized if normalized else None
 
 
+def _normalize_tenant_id(tenant_id: str | None) -> str | None:
+    normalized = (tenant_id or "").strip().lower()
+    if not normalized:
+        return None
+    if len(normalized) < 3 or len(normalized) > 64:
+        raise ValueError("Invalid tenant_id length")
+    allowed_chars = set("abcdefghijklmnopqrstuvwxyz0123456789-_")
+    if any(char not in allowed_chars for char in normalized):
+        raise ValueError("Invalid tenant_id characters")
+    return normalized
+
+
+def _default_tenant_for_subject(subject: str, role: str) -> str:
+    normalized_subject = _normalize_subject(subject)
+    normalized_role = _normalize_role(role)
+    if normalized_role == "admin":
+        return _DEFAULT_ADMIN_TENANT
+    return normalized_subject.lower()
+
+
 def role_for_subject(subject: str) -> str:
     return "admin" if subject.strip() in _admin_subjects() else "user"
 
 
-def create_access_token(subject: str, *, role: str | None = None) -> str:
+def create_access_token(subject: str, *, role: str | None = None, tenant_id: str | None = None) -> str:
     now = datetime.now(timezone.utc)
     expire = now + timedelta(seconds=token_ttl_seconds())
     normalized_subject = _normalize_subject(subject)
     normalized_role = _normalize_role(role or role_for_subject(subject))
+    normalized_tenant = _normalize_tenant_id(tenant_id) or _default_tenant_for_subject(
+        normalized_subject,
+        normalized_role,
+    )
     payload = {
         "sub": normalized_subject,
         "role": normalized_role,
+        "tenant_id": normalized_tenant,
         "iat": int(now.timestamp()),
         "exp": int(expire.timestamp()),
         "jti": str(uuid.uuid4()),
@@ -82,6 +108,10 @@ def decode_token(token: str) -> dict:
             payload["role"] = _normalize_role(payload.get("role", "user"))
             payload["sub"] = _normalize_subject(str(payload.get("sub", "")))
             payload["device_id"] = _normalize_device_id(payload.get("device_id"))
+            payload["tenant_id"] = _normalize_tenant_id(payload.get("tenant_id")) or _default_tenant_for_subject(
+                payload["sub"],
+                payload["role"],
+            )
             if payload["role"] == "user" and payload["device_id"] is None:
                 payload["device_id"] = payload["sub"]
             return payload

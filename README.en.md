@@ -21,7 +21,7 @@ AMEFA is an intelligent medical consultation platform connecting:
 ```
 ┌─────────────────┐         HTTPS/443         ┌────────────────┐
 │  ESP32-CAM      │ ──────────────────────────►│   Nginx 1.27   │
-│  Android App    │         (+JWT)             │  TLS termin.   │
+│  Android Web    │         (+JWT)             │  TLS termin.   │
 └─────────────────┘                            └────────┬───────┘
                                                         │ HTTP/8000
                                                         ▼
@@ -157,23 +157,25 @@ loop() {
 }
 ```
 
-### 3. Android Client (android_client/)
+### 3. Android Web Client (android_app/)
 
 **Tech Stack:**
-- Kotlin + Jetpack Compose (UI)
-- Kotlin Coroutines (async)
-- Retrofit + OkHttp (HTTP + interceptors)
-- Media3 (audio recording, TTS)
-- Paging 3 (history loading)
+- React + TypeScript + Vite
+- Express server for `/api/*` proxying and production hosting
+- Backend-first architecture: client -> backend -> Gemini API
+- Web/PWA delivery for Android browsers
 
-**Consultation Flow (ConsultViewModel → ConsultRepository):**
+**Consultation Flow (`android_app/server.ts` -> backend):**
 
-1. MediaRecorder captures PCM 16-bit mono 16kHz
-2. Compression: FLAC or AAC-LC depending on `AUDIO_CODEC`
-3. Base64.NO_WRAP (no line breaks)
-4. POST /consult/audio with Authorization header
-5. Response parses `ConsultResult` (text + audio URL)
-6. MediaPlayer plays TTS audio if available
+1. The mobile UI sends image or text interactions to the local Express server.
+2. The server authenticates against `/auth/token`.
+3. The server forwards the request to `/consult/image` or `/consult/text`.
+4. The backend handles RAG + Gemini response generation.
+5. The UI renders the medical response and recommended action.
+
+**Optional native packaging:**
+- `scripts/build_android_native.bat` builds a native debug APK with Capacitor.
+- Main output: `releases/android/AMEFA-android_app-debug.apk`.
 
 ### 4. Observability Stack
 

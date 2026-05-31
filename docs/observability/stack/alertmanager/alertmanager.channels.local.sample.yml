@@ -1,0 +1,55 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: default-log
+  group_by: ["alertname", "service", "stage", "modality"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 2h
+  routes:
+    - matchers:
+        - severity = critical
+      receiver: backend-critical
+      continue: false
+    - matchers:
+        - severity = warning
+      receiver: backend-warning
+      continue: false
+
+receivers:
+  - name: default-log
+
+  # Warning channel: use one config (webhook/email).
+  - name: backend-warning
+    webhook_configs:
+      - url: "https://alerts.example.com/webhook/warning"
+        send_resolved: true
+
+    # Optional email channel for warning notifications.
+    # email_configs:
+    #   - to: "ops-warning@example.com"
+    #     from: "alertmanager@example.com"
+    #     smarthost: "smtp.example.com:587"
+    #     auth_username: "alertmanager@example.com"
+    #     auth_identity: "alertmanager@example.com"
+    #     auth_password: "CHANGE_ME"
+    #     require_tls: true
+
+  # Critical channel: paging destination.
+  - name: backend-critical
+    webhook_configs:
+      - url: "https://alerts.example.com/webhook/critical"
+        send_resolved: true
+
+    # Optional second critical destination.
+    # webhook_configs:
+    #   - url: "https://hooks.slack.com/services/CHANGE/ME"
+    #     send_resolved: true
+
+inhibit_rules:
+  - source_matchers:
+      - severity = critical
+    target_matchers:
+      - severity = warning
+    equal: ["alertname", "service", "stage", "modality"]

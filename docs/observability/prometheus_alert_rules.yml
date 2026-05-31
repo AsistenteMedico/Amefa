@@ -73,3 +73,33 @@ groups:
         annotations:
           summary: "OCR fallback miss rate high"
           description: "Fallback miss ratio is {{ $value }} for to_engine={{ $labels.to_engine }}."
+
+      - alert: AmefaLLMProbeErrorSpike
+        expr: sum by (provider) (increase(llm_probe_events_total{result="error"}[15m])) >= 3
+        for: 10m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "LLM probe error spike"
+          description: "LLM probe errors increased for provider={{ $labels.provider }} (value={{ $value }} in 15m)."
+
+      - alert: AmefaLLMProbeRateLimitedSpike
+        expr: sum(increase(llm_probe_events_total{result="rate_limited"}[10m])) >= 8
+        for: 5m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "LLM probe rate-limited spike"
+          description: "LLM probe rate-limited events increased (value={{ $value }} in 10m)."
+
+      - alert: AmefaLLMProbeMissingKeyDetected
+        expr: sum by (provider) (increase(llm_probe_events_total{result="missing_key"}[15m])) >= 1
+        for: 5m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "LLM probe missing key detected"
+          description: "Missing LLM API key detected by probe for provider={{ $labels.provider }}."

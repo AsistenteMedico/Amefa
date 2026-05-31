@@ -79,6 +79,17 @@ class ConsultImagePayload(BaseModel):
     ocr_hint: str | None = Field(default=None, min_length=3, max_length=3000)
 
 
+class ConsultTextPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    device_id: str = Field(min_length=3, max_length=64)
+    timestamp: int = Field(ge=0)
+    language: str = Field(default="es", min_length=2, max_length=8)
+    query_type: str = Field(pattern="^(symptoms|medication|general|mental_health)$")
+    text: str = Field(min_length=3, max_length=4000)
+    context_hint: str | None = Field(default=None, min_length=3, max_length=4000)
+
+
 class ConsultResult(BaseModel):
     status: str = "completed"
     consult_id: str

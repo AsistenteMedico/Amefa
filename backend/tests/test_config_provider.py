@@ -148,3 +148,53 @@ def test_app_config_accepts_openai_compatible_base_url(monkeypatch):
     assert cfg.llm.provider == "openai_compatible"
     assert cfg.llm.base_url == "https://api.openai.example/v1"
     assert cfg.llm.api_key == "test-key"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://generativelanguage.googleapis.com/v1beta",
+        "https://api.openai.example/v1",
+        "https://generativelanguage.googleapis.com",
+    ],
+)
+def test_app_config_rejects_disallowed_gemini_base_url(monkeypatch, url):
+    reset_config_cache()
+    _base_env(monkeypatch)
+    monkeypatch.setenv("AI_LLM_PROVIDER", "gemini")
+    monkeypatch.delenv("AI_LLM_OLLAMA_URL", raising=False)
+    monkeypatch.setenv("AI_LLM_BASE_URL", url)
+
+    with pytest.raises(ValueError, match="AI_LLM_BASE_URL"):
+        AppConfig.from_env()
+
+
+def test_app_config_accepts_gemini_base_url(monkeypatch):
+    reset_config_cache()
+    _base_env(monkeypatch)
+    monkeypatch.setenv("AI_LLM_PROVIDER", "gemini")
+    monkeypatch.delenv("AI_LLM_OLLAMA_URL", raising=False)
+    monkeypatch.delenv("AI_LLM_MODEL", raising=False)
+    monkeypatch.setenv("AI_LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/")
+    monkeypatch.setenv("AI_LLM_API_KEY", "gemini-test-key")
+
+    cfg = AppConfig.from_env()
+
+    assert cfg.llm.provider == "gemini"
+    assert cfg.llm.base_url == "https://generativelanguage.googleapis.com/v1beta"
+    assert cfg.llm.model == "gemini-2.0-flash"
+    assert cfg.llm.api_key == "gemini-test-key"
+
+
+def test_app_config_defaults_include_native_webview_origins(monkeypatch):
+    reset_config_cache()
+    _base_env(monkeypatch)
+    monkeypatch.delenv("CORS_ALLOWED_ORIGINS", raising=False)
+
+    cfg = AppConfig.from_env()
+
+    assert cfg.cors_allowed_origins == [
+        "https://localhost",
+        "http://localhost",
+        "capacitor://localhost",
+    ]

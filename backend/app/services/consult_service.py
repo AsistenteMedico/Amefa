@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from collections.abc import Callable
 
-from backend.app.models.schemas import ConsultAudioPayload, ConsultImagePayload, ConsultResult
+from backend.app.models.schemas import ConsultAudioPayload, ConsultImagePayload, ConsultResult, ConsultTextPayload
 from backend.app.services.guardrails_service import assess_urgency
 from backend.app.services.input_validation import (
     decode_validate_and_preprocess_image_base64,
@@ -16,10 +16,11 @@ from backend.app.services.input_validation import (
     validate_audio_max_bytes,
     validate_timestamp,
 )
-from backend.app.services.llm_service import generate_structured_clinical_response
+from backend.app.services.llm_service import generate_structured_clinical_response, get_llm_settings
 from backend.app.services.ocr_service import extract_text_from_image
 from backend.app.services.rag_service import retrieve_context, summarize_context
 from backend.app.services.stt_service import transcribe_audio
+from backend.app.services.tenant_byok_service import wrap_tenant_llm_generator
 from backend.app.utils.storage import StorageBackend, get_storage_backend
 
 try:
@@ -51,6 +52,15 @@ _stage_limit_cache: dict[str, tuple[int, float]] = {}
 _stage_limit_cache_lock = threading.Lock()
 _stage_inflight: dict[tuple[str, str], int] = {}
 _stage_inflight_lock = threading.Lock()
+
+
+def _normalize_tenant_id(tenant_id: str | None) -> str | None:
+    normalized = (tenant_id or "").strip().lower()
+    return normalized or None
+
+
+def _legacy_tenant_id_from_device(device_id: str) -> str:
+    return device_id.strip().lower()
 
 
 def _env_float(name: str, default: float, min_value: float = 0.0, max_value: float = 300.0) -> float:
@@ -352,6 +362,7 @@ def process_consult_audio(
     payload: ConsultAudioPayload,
     storage_backend: StorageBackend | None = None,
     llm_generator: Callable[..., dict[str, object]] | None = None,
+    tenant_id: str | None = None,
 ) -> ConsultResult:
     """Process an audio consult end-to-end under the per-request time budget.
 
@@ -441,7 +452,11 @@ def process_consult_audio(
             citations=citations,
         )
     else:
-        llm_generate = llm_generator or generate_structured_clinical_response
+        llm_generate = wrap_tenant_llm_generator(
+            llm_generator or generate_structured_clinical_response,
+            tenant_id,
+            provider=get_llm_settings().provider,
+        )
         try:
             structured = _run_stage(
                 "audio",
@@ -474,6 +489,7 @@ def process_consult_audio(
     )
 
     return _persist_result(
+        tenant_id=tenant_id,
         device_id=payload.device_id,
         timestamp=payload.timestamp,
         language=payload.language,
@@ -495,6 +511,7 @@ def process_consult_image(
     payload: ConsultImagePayload,
     storage_backend: StorageBackend | None = None,
     llm_generator: Callable[..., dict[str, object]] | None = None,
+    tenant_id: str | None = None,
 ) -> ConsultResult:
     """Process an image consult end-to-end under the per-request time budget.
 
@@ -563,7 +580,11 @@ def process_consult_image(
             citations=citations,
         )
     else:
-        llm_generate = llm_generator or generate_structured_clinical_response
+        llm_generate = wrap_tenant_llm_generator(
+            llm_generator or generate_structured_clinical_response,
+            tenant_id,
+            provider=get_llm_settings().provider,
+        )
         try:
             structured = _run_stage(
                 "image",
@@ -596,6 +617,7 @@ def process_consult_image(
     )
 
     return _persist_result(
+        tenant_id=tenant_id,
         device_id=payload.device_id,
         timestamp=payload.timestamp,
         language=payload.language,
@@ -613,6 +635,119 @@ def process_consult_image(
     )
 
 
+def process_consult_text(
+    payload: ConsultTextPayload,
+    storage_backend: StorageBackend | None = None,
+    llm_generator: Callable[..., dict[str, object]] | None = None,
+    tenant_id: str | None = None,
+) -> ConsultResult:
+    """Process a text consult without requiring audio/image preprocessing."""
+    runtime_cfg = _consult_runtime_config()
+    budget = _ConsultBudget(runtime_cfg.total_budget_seconds)
+
+    validate_timestamp(payload.timestamp, label="consult_text.timestamp")
+
+    transcript = payload.text.strip()
+    context_hint = (payload.context_hint or "").strip()
+    rag_input = "\n".join(part for part in [context_hint, transcript] if part).strip()
+
+    _observe_input_metric("text", "prompt_chars", len(rag_input or transcript))
+    urgency, action = assess_urgency(rag_input or transcript)
+
+    if _should_skip_stage("text", budget, "rag", runtime_cfg.rag_budget_seconds):
+        _inc_degraded_metric("text", "rag", "budget")
+        citations = []
+        summary = _budget_degraded_summary(payload.query_type)
+    else:
+        try:
+            _, citations, summary = _run_stage(
+                "text",
+                "rag",
+                lambda: _build_rag_payload(payload.query_type, rag_input or transcript, ""),
+                runtime_cfg.rag_budget_seconds,
+            )
+        except TimeoutError:
+            _inc_degraded_metric("text", "rag", "timeout")
+            citations = []
+            summary = _budget_degraded_summary(payload.query_type)
+        except Exception:
+            _inc_degraded_metric("text", "rag", "error")
+            citations = []
+            summary = _budget_degraded_summary(payload.query_type)
+
+    if _should_skip_stage("text", budget, "llm", runtime_cfg.llm_budget_seconds):
+        _inc_degraded_metric("text", "llm", "budget")
+        structured = _structured_budget_fallback(
+            query_type=payload.query_type,
+            transcript=transcript,
+            ocr_text="",
+            urgency_level=urgency,
+            recommended_action=action,
+            context_summary=summary,
+            citations=citations,
+        )
+    else:
+        llm_generate = wrap_tenant_llm_generator(
+            llm_generator or generate_structured_clinical_response,
+            tenant_id,
+            provider=get_llm_settings().provider,
+        )
+        try:
+            structured = _run_stage(
+                "text",
+                "llm",
+                lambda: llm_generate(
+                    query_type=payload.query_type,
+                    transcript=transcript,
+                    ocr_text=context_hint,
+                    urgency_level=urgency,
+                    recommended_action=action,
+                    context_summary=summary,
+                    citations=citations,
+                ),
+                runtime_cfg.llm_budget_seconds,
+            )
+        except TimeoutError:
+            _inc_degraded_metric("text", "llm", "timeout")
+            structured = _structured_budget_fallback(
+                query_type=payload.query_type,
+                transcript=transcript,
+                ocr_text=context_hint,
+                urgency_level=urgency,
+                recommended_action=action,
+                context_summary=summary,
+                citations=citations,
+            )
+
+    response_text = str(structured.get("patient_friendly_answer", "")).strip() or (
+        f"{summary}. Recomendacion: {action}"
+    )
+
+    confidence_raw = str(structured.get("confidence", "0.70")).strip()
+    try:
+        ai_confidence = float(confidence_raw)
+    except ValueError:
+        ai_confidence = 0.70
+
+    return _persist_result(
+        tenant_id=tenant_id,
+        device_id=payload.device_id,
+        timestamp=payload.timestamp,
+        language=payload.language,
+        modality="text",
+        query_type=payload.query_type,
+        transcript=transcript,
+        ocr_text=context_hint,
+        response_text=response_text,
+        urgency_level=urgency,
+        recommended_action=action,
+        citations=list(citations),
+        structured_response=_normalize_structured(structured),
+        ai_confidence=round(ai_confidence, 3),
+        storage_backend=storage_backend,
+    )
+
+
 def get_consult_result(
     consult_id: str,
     storage_backend: StorageBackend | None = None,
@@ -624,8 +759,29 @@ def get_consult_result(
     return ConsultResult(**record)
 
 
+def get_consult_tenant_id(
+    consult_id: str,
+    storage_backend: StorageBackend | None = None,
+) -> str | None:
+    backend = storage_backend or get_storage_backend()
+    record = backend.get_record("consult", consult_id)
+    if not record:
+        return None
+
+    tenant = _normalize_tenant_id(str(record.get("tenant_id", "")))
+    if tenant is not None:
+        return tenant
+
+    # Backward compatibility for historical consults created before tenant support.
+    legacy_device_id = str(record.get("device_id", "")).strip()
+    if not legacy_device_id:
+        return None
+    return _legacy_tenant_id_from_device(legacy_device_id)
+
+
 def _persist_result(
     *,
+    tenant_id: str | None = None,
     device_id: str,
     timestamp: int,
     language: str,
@@ -642,9 +798,11 @@ def _persist_result(
     storage_backend: StorageBackend | None = None,
 ) -> ConsultResult:
     consult_id = str(uuid.uuid4())
+    normalized_tenant = _normalize_tenant_id(tenant_id) or _legacy_tenant_id_from_device(device_id)
     record = {
         "status": "completed",
         "consult_id": consult_id,
+        "tenant_id": normalized_tenant,
         "device_id": device_id,
         "timestamp": timestamp,
         "language": language,

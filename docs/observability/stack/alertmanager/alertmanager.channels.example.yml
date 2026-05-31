@@ -1,0 +1,40 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: default-log
+  group_by: ["alertname", "service", "stage", "modality"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 2h
+  routes:
+    - matchers:
+        - severity = critical
+      receiver: backend-critical
+      continue: false
+    - matchers:
+        - severity = warning
+      receiver: backend-warning
+      continue: false
+
+receivers:
+  - name: default-log
+
+  # Warning channel (operational visibility)
+  - name: backend-warning
+    webhook_configs:
+      - url: "https://example.internal/hooks/alerts-warning"
+        send_resolved: true
+
+  # Critical channel (on-call / paging)
+  - name: backend-critical
+    webhook_configs:
+      - url: "https://example.internal/hooks/alerts-critical"
+        send_resolved: true
+
+inhibit_rules:
+  - source_matchers:
+      - severity = critical
+    target_matchers:
+      - severity = warning
+    equal: ["alertname", "service", "stage", "modality"]

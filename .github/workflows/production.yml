@@ -37,20 +37,19 @@ jobs:
       - name: Run firmware native tests
         run: pio test -e native -d esp32_firmware
 
-      - name: Set up Java for Android
-        uses: actions/setup-java@v4
+      - name: Set up Node.js for android_app
+        uses: actions/setup-node@v4
         with:
-          distribution: temurin
-          java-version: '17'
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: android_app/package-lock.json
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Build and test Android client
-        working-directory: android_client
+      - name: Build and validate android_app
+        working-directory: android_app
         run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          npm ci
+          npm run lint
+          npm run build
 
       - name: Build backend image
         run: docker build -f backend/Dockerfile -t healthcare-backend:prod .

@@ -75,8 +75,8 @@ def auth_headers() -> dict[str, str]:
 
 @pytest.fixture
 def make_auth_headers() -> Callable[[str], dict[str, str]]:
-    def _build(subject: str, *, role: str | None = None) -> dict[str, str]:
-        token = create_access_token(subject, role=role)
+    def _build(subject: str, *, role: str | None = None, tenant_id: str | None = None) -> dict[str, str]:
+        token = create_access_token(subject, role=role, tenant_id=tenant_id)
         return {"Authorization": f"Bearer {token}"}
 
     return _build

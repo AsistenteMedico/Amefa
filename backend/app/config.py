@@ -14,6 +14,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 _ALLOWED_OLLAMA_HOSTS = frozenset({"ollama", "localhost", "127.0.0.1", "::1"})
 _ALLOWED_OLLAMA_PORT = 11434
+_ALLOWED_GEMINI_HOSTS = frozenset({"generativelanguage.googleapis.com"})
 
 
 @dataclass(frozen=True)
@@ -87,7 +88,7 @@ class RAGConfig:
 class LLMConfig:
     """Large Language Model provider configuration."""
     enabled: bool
-    provider: Literal["ollama", "openai_compatible"]
+    provider: Literal["ollama", "openai_compatible", "gemini"]
     base_url: str
     model: str
     api_key: str | None
@@ -107,19 +108,27 @@ class LLMConfig:
 
     @classmethod
     def from_env(cls) -> "LLMConfig":
-        provider = _parse_enum(os.getenv("AI_LLM_PROVIDER", "ollama"), ["ollama", "openai_compatible"])
+        provider = _parse_enum(os.getenv("AI_LLM_PROVIDER", "ollama"), ["ollama", "openai_compatible", "gemini"])
         raw_base_url = (os.getenv("AI_LLM_BASE_URL", "") or "").strip()
         if not raw_base_url:
             if provider == "ollama":
                 raw_base_url = os.getenv("AI_LLM_OLLAMA_URL", "http://ollama:11434")
+            elif provider == "gemini":
+                raw_base_url = "https://generativelanguage.googleapis.com/v1beta"
             else:
                 raw_base_url = "http://localhost:8000/v1"
+
+        default_model = "llama3.1:8b-instruct"
+        if provider == "openai_compatible":
+            default_model = "gpt-4o-mini"
+        elif provider == "gemini":
+            default_model = "gemini-2.0-flash"
 
         return cls(
             enabled=_parse_bool(os.getenv("AI_LLM_ENABLED", "false")),
             provider=provider,
             base_url=_parse_llm_base_url(provider, raw_base_url),
-            model=os.getenv("AI_LLM_MODEL", "llama3.1:8b-instruct").strip(),
+            model=os.getenv("AI_LLM_MODEL", default_model).strip(),
             api_key=_parse_optional_str(os.getenv("AI_LLM_API_KEY")),
             timeout_seconds=_parse_float(os.getenv("AI_LLM_TIMEOUT_SECONDS", "20"), 5.0, 120.0),
             retry_attempts=_parse_int(os.getenv("AI_LLM_RETRY_ATTEMPTS", "3"), 1, 5),
@@ -230,7 +239,10 @@ class AppConfig:
     @classmethod
     def from_env(cls) -> "AppConfig":
         """Load and validate all configuration from environment."""
-        cors_str = os.getenv("CORS_ALLOWED_ORIGINS", "https://localhost").strip()
+        cors_str = os.getenv(
+            "CORS_ALLOWED_ORIGINS",
+            "https://localhost,http://localhost,capacitor://localhost",
+        ).strip()
         cors_list = [o.strip() for o in cors_str.split(",") if o.strip()]
         legacy_preload = _parse_bool(os.getenv("AI_PRELOAD_MODELS", "false"))
 
@@ -244,7 +256,7 @@ class AppConfig:
         return cls(
             app_env=_parse_enum(os.getenv("APP_ENV", "production"), ["development", "staging", "production"]),
             log_level=_parse_enum(os.getenv("LOG_LEVEL", "INFO"), ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]),
-            cors_allowed_origins=cors_list or ["https://localhost"],
+            cors_allowed_origins=cors_list or ["https://localhost", "http://localhost", "capacitor://localhost"],
             rate_limit_per_minute=_parse_rate_limit_per_minute(os.getenv("RATE_LIMIT_PER_MINUTE", "60")),
             ai_preload_models=legacy_preload,
             ai_preload_http_clients=preload_http,
@@ -366,11 +378,34 @@ def _parse_http_base_url(value: str | None, *, env_name: str) -> str:
     return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), path, "", ""))
 
 
+def _parse_gemini_base_url(value: str | None) -> str:
+    normalized = _parse_http_base_url(
+        (value or "https://generativelanguage.googleapis.com/v1beta").strip(),
+        env_name="AI_LLM_BASE_URL",
+    )
+    parsed = urlsplit(normalized)
+
+    if parsed.scheme != "https":
+        raise ValueError("AI_LLM_BASE_URL must use https when AI_LLM_PROVIDER=gemini")
+    if (parsed.hostname or "").lower() not in _ALLOWED_GEMINI_HOSTS:
+        raise ValueError(
+            "AI_LLM_BASE_URL host not allowed for gemini; use generativelanguage.googleapis.com"
+        )
+
+    path = parsed.path.rstrip("/")
+    if not path.startswith("/v1"):
+        raise ValueError("AI_LLM_BASE_URL for gemini must include an API version path such as /v1beta")
+
+    return normalized
+
+
 def _parse_llm_base_url(provider: str, value: str | None) -> str:
     if provider == "ollama":
         return _parse_ollama_url(value)
     if provider == "openai_compatible":
         return _parse_http_base_url(value, env_name="AI_LLM_BASE_URL")
+    if provider == "gemini":
+        return _parse_gemini_base_url(value)
     raise ValueError(f"Unsupported AI_LLM_PROVIDER: {provider}")
 
 

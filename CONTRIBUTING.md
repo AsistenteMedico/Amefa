@@ -50,8 +50,10 @@ d:/Ameba/.venv/Scripts/python.exe -m pytest backend/tests -q
 Si tocas Android:
 
 ```powershell
-cd android_client
-./gradlew testDebugUnitTest assembleDebug
+cd android_app
+npm ci
+npm run lint
+npm run build
 ```
 
 Si tocas firmware:

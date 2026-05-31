@@ -5,7 +5,7 @@ If something sounds complicated, think of AMEFA as a system with 3 parts:
 
 - a central server that thinks and answers
 - firmware for the ESP32 board that captures audio, images, and plays responses
-- an Android app to use the system from a phone
+- an Android web/PWA client to use the system from a phone
 
 If you want the full technical version, see [README.en.md](README.en.md).
 
@@ -22,7 +22,7 @@ The basic flow is:
 2. The backend processes the information.
 3. The system generates a text or audio response.
 4. If you use the ESP32 board, the speaker can play the response.
-5. If you use the Android app, you can see the result on screen and hear it.
+5. If you use the Android web client, you can see the result on screen and hear it.
 
 ## 2. What you need before starting
 
@@ -40,11 +40,11 @@ The basic flow is:
 - Visual Studio Code with PlatformIO, or the PlatformIO CLI
 - The Wi-Fi network the device will connect to
 
-### To use the Android app
+### To use the Android web client
 
-- An Android phone
-- Android SDK and Java 17 if you want to build the APK
-- A USB cable or ADB to install the app on the phone
+- An Android phone with a modern browser
+- Node.js 22+ if you want to run or build the client locally
+- Access from the phone to the backend URL on the same network
 
 ## 3. Installing the backend
 
@@ -176,68 +176,79 @@ When the board starts correctly, it usually:
 - the console shows connection success messages
 - the backend receives requests from the board
 
-## 6. Installing the Android APK
+## 6. Using the Android web client
 
-The Android app lets you use AMEFA from a phone.
+The main mobile client is now `android_app`, a web/PWA client served by Node.js.
 
-### Step 1: prepare the environment
+### Step 1: build the client package
 
-On Windows, the easiest way is to use the automatic script:
-
-```text
-scripts\setup_android_tools.bat
-```
-
-That script helps prepare Java, the Android SDK, and the required tools.
-
-### Step 2: build the APK
-
-When the environment is ready, build the app:
+On Windows, the easiest way is:
 
 ```text
-scripts\build_android_apk.bat
+scripts\build_android_app.bat
 ```
 
 On Linux or macOS, use:
 
 ```bash
-bash scripts/build_android_apk.sh
+bash scripts/build_android_app.sh
 ```
 
-### Step 3: find the generated APK
+### Step 2: find the generated package
 
-The file is usually located at:
+The build leaves the client here:
 
 ```text
-android_client/app/build/outputs/apk/debug/app-debug.apk
-releases/android/AMEFA-android-debug.apk
+releases/android/android_app-dist/
+releases/android/AMEFA-android_app-dist.zip
 ```
 
-### Step 4: install it on the phone
+### Step 3: start the client server
 
-You have two simple options:
+From the generated package folder:
 
-#### Option A: copy the file to the phone
+```text
+cd releases\android\android_app-dist
+set BACKEND_BASE_URL=https://YOUR-BACKEND
+node server.cjs
+```
 
-1. Connect the phone by USB.
-2. Copy the APK to the phone storage.
-3. Open the file from the file manager app.
-4. Accept the installation.
-
-#### Option B: use ADB
+On Linux or macOS:
 
 ```bash
-adb install android_client/app/build/outputs/apk/debug/app-debug.apk
+cd releases/android/android_app-dist
+BACKEND_BASE_URL=https://YOUR-BACKEND node server.cjs
 ```
 
-### Step 5: set the backend address in the app
+### Step 4: open it on the phone
 
-When you open the app:
+1. Connect the phone to the same network as the machine running the client.
+2. Open `http://YOUR-PC-IP:3000` in the phone browser.
+3. If the browser offers it, install it as a web app/PWA.
+4. Verify that the client can answer through the backend.
 
-1. Go to Settings.
-2. Enter the backend IP or domain.
-3. Save the changes.
-4. Verify that the app can connect.
+### Step 5: set the backend address
+
+Before starting the client server:
+
+1. Set `BACKEND_BASE_URL` to the backend IP or domain.
+2. Verify that the backend responds on `/health` from the same network.
+3. Start `node server.cjs`.
+4. Open the client from the phone browser.
+
+### Optional: build a native Android APK
+
+If you prefer installing an APK instead of using the browser/PWA:
+
+```text
+scripts\build_android_native.bat
+```
+
+The resulting debug APK is generated at:
+
+```text
+releases/android/AMEFA-android_app-debug.apk
+```
 
 ## 7. How to use AMEFA every day
 
@@ -256,9 +267,9 @@ When you open the app:
 
 ### If you use Android
 
-1. Open the app.
-2. Check that the backend is configured.
-3. Tap the audio or image feature.
+1. Open the web client in the browser or installed PWA.
+2. Check that `BACKEND_BASE_URL` points to the backend.
+3. Tap the image or chat feature.
 4. Read or listen to the response.
 
 ## 8. Common problems and a simple fix
@@ -275,7 +286,7 @@ When you open the app:
 - Check the backend address.
 - Rebuild the firmware if you changed the configuration.
 
-### The Android app does not connect
+### The Android web client does not connect
 
 - Check the backend IP or domain.
 - Make sure the phone is on the right network.

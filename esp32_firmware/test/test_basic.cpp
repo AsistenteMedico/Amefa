@@ -185,6 +185,32 @@ void test_image_payload_json(void) {
     TEST_ASSERT_FALSE(doc.containsKey("audio_base64"));
 }
 
+// ─── Test 3b: Text consult payload JSON fields ───────────────────────────────
+
+void test_text_consult_payload_json(void) {
+    const char deviceId[] = "test-device-001";
+    uint32_t timestamp = 1700000002UL;
+
+    JsonDocument doc;
+    doc["device_id"] = deviceId;
+    doc["timestamp"] = timestamp;
+    doc["language"] = "es";
+    doc["query_type"] = "mental_health";
+    doc["text"] = "Me siento algo ansioso hoy";
+    doc["context_hint"] = "Estado de animo actual: Nervioso";
+
+    TEST_ASSERT_TRUE(doc.containsKey("device_id"));
+    TEST_ASSERT_TRUE(doc.containsKey("timestamp"));
+    TEST_ASSERT_TRUE(doc.containsKey("language"));
+    TEST_ASSERT_TRUE(doc.containsKey("query_type"));
+    TEST_ASSERT_TRUE(doc.containsKey("text"));
+    TEST_ASSERT_TRUE(doc.containsKey("context_hint"));
+
+    TEST_ASSERT_FALSE(doc.containsKey("audio_base64"));
+    TEST_ASSERT_FALSE(doc.containsKey("image_base64"));
+    TEST_ASSERT_FALSE(doc.containsKey("format"));
+}
+
 // ─── Test 4: Audio duration calculation ──────────────────────────────────────
 
 void test_audio_duration_calculation(void) {
@@ -279,6 +305,7 @@ int main(void) {
     RUN_TEST(test_base64_roundtrip);
     RUN_TEST(test_audio_payload_json);
     RUN_TEST(test_image_payload_json);
+    RUN_TEST(test_text_consult_payload_json);
     RUN_TEST(test_audio_duration_calculation);
     RUN_TEST(test_jwt_refresh_threshold);
     RUN_TEST(test_base64_no_newlines);
