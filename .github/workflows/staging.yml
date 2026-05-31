@@ -59,93 +59,61 @@ jobs:
 
   deploy-staging:
     needs: build-test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, staging, windows]
     environment: staging
+    defaults:
+      run:
+        shell: pwsh
     steps:
-      - name: Validate staging secrets
-        id: validate
-        env:
-          STAGING_HOST: ${{ secrets.STAGING_HOST }}
-          STAGING_USER: ${{ secrets.STAGING_USER }}
-          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
-          STAGING_APP_DIR: ${{ secrets.STAGING_APP_DIR }}
-          STAGING_ENV_FILE: ${{ secrets.STAGING_ENV_FILE }}
-        run: |
-          missing=0
-          for var in STAGING_HOST STAGING_USER STAGING_SSH_KEY STAGING_APP_DIR STAGING_ENV_FILE; do
-            if [ -z "${!var}" ]; then
-              echo "Missing secret: $var"
-              missing=1
-            fi
-          done
-
-          if [ "$missing" -eq 1 ]; then
-            echo "deploy_ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "deploy_ready=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Checkout
-        if: ${{ steps.validate.outputs.deploy_ready == 'true' }}
         uses: actions/checkout@v5
 
-      - name: Set up Python
-        if: ${{ steps.validate.outputs.deploy_ready == 'true' }}
+      - name: Write .env file
+        env:
+          STAGING_ENV_FILE: ${{ secrets.STAGING_ENV_FILE }}
+        run: |
+          $envContent = $env:STAGING_ENV_FILE
+          $appDir = "D:\Ameba"
+          Set-Content -Path "$appDir\.env" -Value $envContent -Encoding UTF8
+          Write-Host "✅ .env written to $appDir"
+
+      - name: Pull latest code
+        run: |
+          Set-Location "D:\Ameba"
+          git fetch origin main
+          git reset --hard origin/main
+          Write-Host "✅ Code updated to $(git rev-parse --short HEAD)"
+
+      - name: Start backend with Docker Compose
+        run: |
+          Set-Location "D:\Ameba"
+          docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+          Write-Host "✅ Docker Compose up complete"
+
+      - name: Set up Python for smoke test
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
-      - name: Deploy to staging
-        if: ${{ steps.validate.outputs.deploy_ready == 'true' }}
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.STAGING_HOST }}
-          username: ${{ secrets.STAGING_USER }}
-          key: ${{ secrets.STAGING_SSH_KEY }}
-          script: |
-            cd ${{ secrets.STAGING_APP_DIR }}
-            git pull
-            cat > .env << 'EOF'
-            ${{ secrets.STAGING_ENV_FILE }}
-            EOF
-            docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+      - name: Install smoke test dependencies
+        run: pip install requests
 
       - name: Smoke test staging deployment
-        if: ${{ steps.validate.outputs.deploy_ready == 'true' }}
         env:
           STAGING_PUBLIC_URL: ${{ vars.STAGING_PUBLIC_URL }}
         run: |
-          SMOKE_URL="${STAGING_PUBLIC_URL:-https://${{ secrets.STAGING_HOST }}}"
-          echo "Smoke testing $SMOKE_URL"
-
-          for attempt in $(seq 1 12); do
-            if python scripts/smoke_test_backend.py --base-url "$SMOKE_URL" --output-json; then
-              exit 0
-            fi
-
-            if [ "$attempt" -lt 12 ]; then
-              echo "Smoke test attempt $attempt failed; retrying in 10s"
-              sleep 10
-            fi
-          done
-
-          echo "Staging smoke test failed after 12 attempts"
+          $smokeUrl = if ($env:STAGING_PUBLIC_URL) { $env:STAGING_PUBLIC_URL } else { "http://localhost:8000" }
+          Write-Host "Smoke testing $smokeUrl"
+          $maxAttempts = 12
+          for ($i = 1; $i -le $maxAttempts; $i++) {
+            try {
+              $result = python scripts/smoke_test_backend.py --base-url $smokeUrl --output-json
+              if ($LASTEXITCODE -eq 0) { Write-Host "✅ Smoke test passed"; exit 0 }
+            } catch {}
+            if ($i -lt $maxAttempts) {
+              Write-Host "Attempt $i failed; retrying in 10s..."
+              Start-Sleep -Seconds 10
+            }
+          }
+          Write-Host "❌ Staging smoke test failed after $maxAttempts attempts"
           exit 1
-
-      - name: Notify - staging deployment skipped (secrets not configured)
-        if: ${{ steps.validate.outputs.deploy_ready != 'true' }}
-        run: |
-          echo "⚠️  STAGING DEPLOYMENT SKIPPED"
-          echo "The deploy-staging job requires secrets to be configured:"
-          echo "  - STAGING_HOST: Hostname or IP of staging server"
-          echo "  - STAGING_USER: SSH username"
-          echo "  - STAGING_SSH_KEY: SSH private key"
-          echo "  - STAGING_APP_DIR: Application directory on server"
-          echo "  - STAGING_ENV_FILE: Environment variables for .env"
-          echo ""
-          echo "To enable staging deployment:"
-          echo "1. Go to: Settings > Environments > staging > Secrets and variables"
-          echo "2. Add the required secrets"
-          echo "3. Re-run the workflow"
-          echo ""
-          echo "For now, the backend has been built and tested successfully. ✅"
