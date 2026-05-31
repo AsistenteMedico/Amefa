@@ -49,19 +49,20 @@ Usar cuando cambian rutas, permisos o metricas:
 - Auth + JWT en `/audio`: `backend/tests/test_auth.py`
 - `/metrics` protegido por JWT: `backend/tests/test_health.py`
 
-## 5. Android
+## 5. Cliente Android/Web (`android_app`)
 
-Desde `android_client`:
+Desde `android_app`:
 
 ```powershell
-./gradlew testDebugUnitTest assembleDebug
+npm ci
+npm run lint
+npm run build
 ```
 
 Notas:
 
-- Los tests unitarios viven en `android_client/app/src/test`.
-- Los tests instrumentados viven en `android_client/app/src/androidTest`.
-- Ver resultado de unit tests en `android_client/app/build/test-results/testDebugUnitTest`.
+- `npm run lint` ejecuta `tsc --noEmit` para validar `server.ts` y la UI React.
+- `npm run build` valida el bundle Vite y el bundle Node del servidor.
 
 ## 6. Firmware ESP32
 
@@ -77,7 +78,7 @@ Un cambio se considera listo cuando:
 
 1. Pasa `backend/tests` completo.
 2. Si toca contratos API, pasa `test_api_contract.py` y, si aplica, `test_audio.py`, `test_image.py` y `test_health.py`.
-3. Si toca Android, pasa unit tests + build APK.
+3. Si toca `android_app`, pasa `npm run lint` y `npm run build`.
 4. No introduce nuevos errores de lint/sintaxis.
 
 ## 8. Cobertura minima (recomendado en PR)
@@ -184,14 +185,21 @@ PowerShell -ExecutionPolicy Bypass -File scripts/release_readiness.ps1 -Mode ful
 Salida esperada:
 
 - reporte en `releases/validation/release_readiness_<timestamp>.md`
-- decision automatica `AUTO_GO` o `AUTO_NO_GO`
+- decision automatica `AUTO_GO`, `AUTO_GO_DEV_ONLY` o `AUTO_NO_GO`
 - plantilla de gate manual en `releases/validation/manual_gate_<timestamp>.md`
 - plantilla de seguimiento 24h en `releases/validation/post_release_24h_<timestamp>.md`
 
 Notas:
 
 - `AUTO_GO` significa que pasaron pruebas tecnicas automatizadas.
+- `AUTO_GO_DEV_ONLY` significa validacion tecnica local (sin validar politicas Git de release).
 - La decision final de release requiere completar el gate manual y el seguimiento post-release.
+
+Ruta automatizada recomendada (dev + estricto):
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File scripts/go_no_go_route.ps1 -BackendUrl https://localhost
+```
 
 ## 13. Probe manual post-release (24h)
 

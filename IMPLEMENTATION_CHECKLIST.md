@@ -4,6 +4,8 @@
 **Última actualización**: Mayo 2026  
 **Versión del sistema**: 1.0.0
 
+> Nota (Mayo 2026): `android_client` fue retirado del repositorio. El cliente activo es `android_app`; las referencias antiguas a `android_client` en este checklist se mantienen solo como historial.
+
 ---
 
 ## 🎯 Objetivo del Sistema
@@ -11,7 +13,7 @@
 AMEFA es una plataforma de consulta médica inteligente compuesta por:
 - **Backend**: Servidor FastAPI que procesa consultas usando IA (STT, OCR, RAG, LLM, TTS)
 - **Cliente ESP32**: Dispositivo hardware con micrófono, amplificador y altavoz
-- **Cliente Android**: Aplicación móvil para consultas desde teléfono
+- **Cliente Android/Web**: Cliente principal `android_app` (web/PWA con empaquetado móvil)
 - **Comunicación**: WiFi local, sin dependencia de internet externo
 
 Flujo completo: Dispositivo captura audio/imagen → Backend procesa con IA → Respuesta en voz

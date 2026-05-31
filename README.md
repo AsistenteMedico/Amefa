@@ -26,7 +26,7 @@ La documentacion de uso para usuarios finales esta separada por idioma.
 ## Contenido Del Repositorio
 
 - backend/: API FastAPI, servicios de IA, validaciones y tests.
-- android_client/: aplicacion Android para consultas por audio e imagen.
+- android_app/: cliente principal web/PWA con empaquetado movil previsto y proxy backend-first.
 - esp32_firmware/: firmware para dispositivo ESP32.
 - scripts/: automatizacion de instalacion, arranque y validaciones.
 - docs/: especificaciones API, arquitectura y observabilidad.

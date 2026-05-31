@@ -1,7 +1,0 @@
-<resources xmlns:android="http://schemas.android.com/apk/res/android">
-    <style name="Theme.AMEFAAndroidClient" parent="android:Theme.Material.Light">
-        <item name="android:colorPrimary">#6200EE</item>
-        <item name="android:colorPrimaryDark">#3700B3</item>
-        <item name="android:colorAccent">#03DAC6</item>
-    </style>
-</resources>

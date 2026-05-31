@@ -1,4 +1,4 @@
-# AMEFA - Guia do Usuario para Iniciantes
+﻿# AMEFA - Guia do Usuario para Iniciantes
 
 Este guia explica o AMEFA em termos simples para pessoas nao tecnicas.
 Se algo parecer complicado, pense no AMEFA como um sistema com 3 partes:
@@ -195,13 +195,13 @@ Esse script ajuda a preparar Java, Android SDK e as ferramentas necessarias.
 Quando o ambiente estiver pronto, compile o aplicativo:
 
 ```text
-scripts\build_android_apk.bat
+scripts\\build_android_app.bat
 ```
 
 No Linux ou macOS, use:
 
 ```bash
-bash scripts/build_android_apk.sh
+bash scripts/build_android_app.sh
 ```
 
 ### Passo 3: localizar o APK gerado
@@ -209,8 +209,8 @@ bash scripts/build_android_apk.sh
 O arquivo normalmente fica em:
 
 ```text
-android_client/app/build/outputs/apk/debug/app-debug.apk
-releases/android/AMEFA-android-debug.apk
+releases/android/AMEFA-android_app-debug.apk
+releases/android/AMEFA-android_app-debug.apk
 ```
 
 ### Passo 4: instalar no telefone
@@ -227,7 +227,7 @@ Voce tem duas formas simples:
 #### Opcao B: usar ADB
 
 ```bash
-adb install android_client/app/build/outputs/apk/debug/app-debug.apk
+adb install releases/android/AMEFA-android_app-debug.apk
 ```
 
 ### Passo 5: configurar o endereco do backend no app
@@ -285,3 +285,4 @@ Ao abrir o aplicativo:
 
 - Se o problema for tecnico, abra o README tecnico do seu idioma.
 - Se voce precisar apenas dos passos de implantacao, abra [GUIA_PRODUCCION_PRINCIPIANTES.md](GUIA_PRODUCCION_PRINCIPIANTES.md).
+

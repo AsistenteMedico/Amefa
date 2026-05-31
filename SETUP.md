@@ -216,8 +216,8 @@ CORS_ALLOWED_ORIGINS=https://localhost,https://192.168.1.100,https://app.healthc
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `AI_LLM_ENABLED` | `false` | Enable/disable LLM provider integration |
-| `AI_LLM_PROVIDER` | `ollama` | Provider type: `ollama` or `openai_compatible` |
-| `AI_LLM_BASE_URL` | `http://ollama:11434` | Provider base URL. For OpenAI-compatible endpoints, use a `/v1` base URL |
+| `AI_LLM_PROVIDER` | `ollama` | Provider type: `ollama`, `openai_compatible` or `gemini` |
+| `AI_LLM_BASE_URL` | `http://ollama:11434` | Provider base URL. For Gemini use `https://generativelanguage.googleapis.com/v1beta` |
 | `AI_LLM_OLLAMA_URL` | `http://ollama:11434` | Legacy alias kept for Ollama deployments |
 | `AI_LLM_API_KEY` | empty | Optional bearer token for providers that require authentication |
 | `AI_LLM_MODEL` | `llama3.1:8b-instruct` | Model name exposed by the configured provider |
@@ -232,7 +232,15 @@ CORS_ALLOWED_ORIGINS=https://localhost,https://192.168.1.100,https://app.healthc
 
 Note: The table above reflects service defaults in code paths. The repository baseline profile in `.env.example` is `STAGING` and may intentionally use stricter values (for example, fewer retries and different breaker threshold/cooldown).
 
-**Setup Ollama** (if using LLM):
+**Setup Gemini** (recommended if using LLM):
+```bash
+AI_LLM_PROVIDER=gemini
+AI_LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+AI_LLM_API_KEY=<tu_clave_gemini>
+AI_LLM_MODEL=gemini-2.0-flash
+```
+
+**Setup Ollama** (legacy fallback):
 ```bash
 # macOS
 brew install ollama
@@ -680,32 +688,26 @@ bash start.sh restart
 - Android SDK (downloaded automatically by build script)
 - Java 17 (from https://adoptium.net/)
 
-### Build APK
+### Build Android Bundle (web/PWA)
 ```bash
 # Windows
 instalar_android.bat
 
 # Windows (terminal)
-scripts\build_android_apk.bat
+scripts\build_android_app.bat
 
 # Linux/macOS
-bash scripts/build_android_apk.sh
+bash scripts/build_android_app.sh
 ```
 
 Para usuarios no tecnicos en Windows, `instalar_android.bat` (en la raiz del repo) es el flujo recomendado de doble clic.
 Ese instalador:
-- ejecuta `scripts\build_android_apk.bat`
-- valida que el APK se haya generado
-- copia el resultado a `releases/android/AMEFA-android-debug.apk`
+- ejecuta `scripts\build_android_app.bat`
+- valida que el bundle web/PWA se haya generado
+- copia el resultado a `releases/android/android_app-dist`
 - crea una copia extra con marca de tiempo en la misma carpeta
 
-En Windows, `scripts\build_android_apk.bat` ahora hace la preparacion automaticamente para usuarios no tecnicos:
-- detecta Java 17 en rutas comunes y ajusta `JAVA_HOME` para la sesion actual
-- detecta Android SDK y crea `android_client\local.properties`
-- descarga Android Command-line Tools si el SDK existe pero no trae `sdkmanager`
-- instala `platform-tools`, `platforms;android-34` y `build-tools;34.0.0` si `sdkmanager` ya esta disponible
-- intenta reparar `android_client\gradle\wrapper\gradle-wrapper.jar` si esta dañado o incompleto
-- ejecuta la compilacion del APK sin pedir comandos extra de Gradle
+En Windows, `scripts\build_android_app.bat` prepara dependencias y ejecuta validacion/build de `android_app` para usuarios no tecnicos.
 
 Si solo quieres preparar el entorno sin compilar todavia:
 
@@ -713,12 +715,27 @@ Si solo quieres preparar el entorno sin compilar todavia:
 scripts\setup_android_tools.bat
 ```
 
-Ese script usa la misma automatizacion y deja el proyecto listo para que luego ejecutes `scripts\build_android_apk.bat`.
+Ese script deja Node.js y herramientas Android listas para que luego ejecutes `scripts\build_android_app.bat`.
 
-The APK will be generated at:
+Los artefactos principales se generan en:
 ```
-android_client/app/build/outputs/apk/debug/app-debug.apk
-releases/android/AMEFA-android-debug.apk
+releases/android/android_app-dist/
+releases/android/AMEFA-android_app-dist.zip
+```
+
+Si necesitas APK nativo para instalacion en dispositivo, usa:
+
+```bash
+# Windows
+powershell -ExecutionPolicy Bypass -File scripts/build_android_native.ps1
+
+# Linux/macOS
+bash scripts/build_android_native.sh
+```
+
+Salida esperada del APK nativo:
+```text
+releases/android/AMEFA-android_app-debug.apk
 ```
 
 ### CI/CD hardening (staging/production)
@@ -770,7 +787,7 @@ This is configured directly in docker-compose.prod.yml and does not rely on temp
 
 **Option 2: Via ADB (Android Debug Bridge)**
 ```bash
-adb install android_client/app/build/outputs/apk/debug/app-debug.apk
+adb install releases/android/AMEFA-android_app-debug.apk
 ```
 
 ### Configure Backend in App
@@ -848,7 +865,7 @@ docker compose -f docker-compose.prod.yml logs backend --tail 20
 | Folder | Purpose |
 |--------|---------|
 | `backend/` | FastAPI backend (Python) |
-| `android_client/` | Android app (Kotlin/Compose) |
+| `android_app/` | Cliente principal web/PWA (React + Node + empaquetado movil) |
 | `esp32_firmware/` | Microcontroller code (C++) |
 | `docs/` | API documentation |
 | `scripts/` | Helper scripts for building/running |

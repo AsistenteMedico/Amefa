@@ -127,7 +127,7 @@
   - `TESTING.md` — Benchmarks, criterios de release
 
 - ✅ **Archivos README específicos:**
-  - `android_client/README.md` — Instrucciones Gradle, Kotlin
+  - `android_app/README.md` — Flujo cliente web/PWA y empaquetado móvil
   - `esp32_firmware/README.md` — PlatformIO, setup
 
 **Docstring Coverage:**
