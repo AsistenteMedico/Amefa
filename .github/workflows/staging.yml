@@ -115,7 +115,7 @@ jobs:
         env:
           STAGING_PUBLIC_URL: ${{ vars.STAGING_PUBLIC_URL }}
         run: |
-          SMOKE_URL="${STAGING_PUBLIC_URL:-https://${{ secrets.STAGING_HOST }}}"
+          SMOKE_URL="${STAGING_PUBLIC_URL:-http://${{ secrets.STAGING_HOST }}}"
           echo "Smoke testing $SMOKE_URL"
 
           for attempt in $(seq 1 12); do
