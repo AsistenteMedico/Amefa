@@ -31,9 +31,8 @@
 //      Usa sólo letras, números y guiones. Sin espacios.
 #define DEVICE_ID "esp32cam-001"
 
-// ── 5. Certificado CA para validar el servidor HTTPS (recomendado) ────────────
+// ── 5. Certificado CA para validar el servidor HTTPS (obligatorio) ────────────
 //      Copia aquí el certificado PEM de tu CA (o del servidor en modo auto-firmado).
-//      Si se deja vacío (""), el firmware acepta cualquier certificado (inseguro;
-//      sólo para desarrollo local).
+//      Si se deja vacío (""), el firmware bloqueará las solicitudes al backend.
 //      Ejemplo: #define BACKEND_CA_CERT "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n"
 #define BACKEND_CA_CERT ""
